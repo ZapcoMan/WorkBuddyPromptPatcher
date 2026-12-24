@@ -1,11 +1,11 @@
 @echo off
 chcp 936 >nul
-title WorkBuddy �ϵ�ģʽ - һ������ (v4.2 Clean Core)
+title WorkBuddy 上帝模式 - 一键部署 (v4.2 Clean Core)
 cd /d "%~dp0"
 
 echo ================================================================
-echo    WorkBuddy �ϵ�ģʽ - һ������ (v4.2 Clean Core)
-echo    [ȫ�Զ���ȫ���� + ����ײ�ģ��ע�� + ���˻�����񼤻�]
+echo    WorkBuddy 上帝模式 - 一键部署 (v4.2 Clean Core)
+echo    [全自动安全备份 + 六轨底层模板注入 + 防退化与神格激活]
 echo ================================================================
 echo.
 
@@ -75,7 +75,7 @@ goto :eof
 
 :auto_install_python
 echo ================================================================
-echo [!] δ��⵽���õ� Python 3.8+ ���л����������Զ�Ϊ�����ذ�װ...
+echo [!] 未检测到可用的 Python 3.8+ 运行环境，正在自动为您下载安装...
 echo ================================================================
 echo.
 set "PY_VER=3.12.8"
@@ -95,8 +95,8 @@ if not defined PY_CMD call :install_official_py
 if not defined PY_CMD call :install_winget_py
 if defined PY_CMD (
     echo.
-    echo [OK] Python �����Զ��������: "%PY_CMD%"
-    echo      �����Զ��������� God Mode...
+    echo [OK] Python 环境自动配置完成: "%PY_CMD%"
+    echo      正在自动继续部署 God Mode...
     echo.
 )
 goto :eof
@@ -126,17 +126,17 @@ exit /b 0
 
 :try_dl_py
 if "%DL_OK%"=="1" goto :eof
-echo [INFO] ���ڳ�������: %~1
+echo [INFO] 正在尝试下载: %~1
 call :dl_url "%~1" "%~2" %~3
 if errorlevel 1 (
-    echo     -^> ��Դ����ʧ�ܣ��Զ��л���һ������Դ...
+    echo     -^> 该源下载失败，自动切换下一个镜像源...
     goto :eof
 )
 set "DL_OK=1"
 goto :eof
 
 :install_official_py
-echo [���� 2/3] ���ڳ��Ծ�Ĭ��װ�ٷ� Python %PY_VER%�����ڼ���Դ���û�����װ�����Ա������...
+echo [步骤 2/3] 正在尝试静默安装官方 Python %PY_VER%（国内加速源，用户级安装免管理员弹窗）...
 set "PY_SETUP=%TEMP%\wb_python_%PY_VER%.exe"
 set "DL_OK=0"
 for %%M in (
@@ -146,18 +146,18 @@ for %%M in (
     "https://www.python.org/ftp/python/%PY_VER%/%PY_EXE_NAME%"
 ) do call :try_dl_py "%%~M" "%PY_SETUP%" 5000000
 if not "%DL_OK%"=="1" goto :eof
-echo [INFO] ��װ���Ѿ��������ھ�Ĭ��װ Python %PY_VER%��Լ�� 20~60 �룬����رմ��ڣ�...
+echo [INFO] 安装包已就绪，正在静默安装 Python %PY_VER%（约需 20~60 秒，请勿关闭窗口）...
 "%PY_SETUP%" /quiet InstallAllUsers=0 PrependPath=1 Include_test=0 Include_doc=0 Shortcuts=0
 set "INST_RC=%ERRORLEVEL%"
 del /f /q "%PY_SETUP%" >nul 2>&1
 if not "%INST_RC%"=="0" (
-    echo [!] �ٷ���װ�����˳��� = %INST_RC%�������Ժ������׷�ʽ...
+    echo [!] 官方安装程序退出码 = %INST_RC%，将尝试后续兜底方式...
 )
 call :find_py
 goto :eof
 
 :install_embed_py
-echo [���� 1/3] ���ȳ��������ⰲװ��Я�� Python %PY_VER%�����ڼ���Դ�������Ա/���ϵͳ������...
+echo [步骤 1/3] 优先尝试下载免安装便携版 Python %PY_VER%（国内加速源，免管理员/免改系统环境）...
 set "PY_ZIP=%TEMP%\wb_python_embed_%PY_VER%.zip"
 set "PY_EMB_DIR=%LOCALAPPDATA%\WorkBuddyPatcher\python-embed"
 set "DL_OK=0"
@@ -168,7 +168,7 @@ for %%M in (
     "https://www.python.org/ftp/python/%PY_VER%/%PY_EMB_NAME%"
 ) do call :try_dl_py "%%~M" "%PY_ZIP%" 3000000
 if not "%DL_OK%"=="1" goto :eof
-echo [INFO] ���ڽ�ѹ��Я�� Python �� "%PY_EMB_DIR%"...
+echo [INFO] 正在解压便携版 Python 到 "%PY_EMB_DIR%"...
 if not exist "%PY_EMB_DIR%" mkdir "%PY_EMB_DIR%" >nul 2>&1
 set "WB_EMB_ZIP=%PY_ZIP%"
 set "WB_EMB_DIR=%PY_EMB_DIR%"
@@ -180,27 +180,27 @@ goto :eof
 :install_winget_py
 where winget.exe >nul 2>&1
 if errorlevel 1 goto :eof
-echo [���� 3/3] ���ڳ���ͨ�� Windows winget ��װ Python 3.12...
+echo [步骤 3/3] 正在尝试通过 Windows winget 安装 Python 3.12...
 winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements
 call :find_py
 goto :eof
 
 :no_python
 echo.
-echo [!] ����: �Զ���װ Python δ�ɹ������ܵ�ǰ���ڶ������������绷����!
+echo [!] 错误: 自动安装 Python 未成功（可能当前处于断网或受限网络环境）!
 echo.
-echo ���ֶ���װ Python 3.10 �����ϰ汾�����ԣ�
-echo   1. ���ڼ�������: https://mirrors.huaweicloud.com/python/3.12.8/python-3.12.8-amd64.exe
-echo   2. ��������:     https://www.python.org/downloads/
-echo   3. ��װʱ����ع�ѡ [Add Python to PATH] (���뻷������)
-echo   4. �������⵱ǰ�Ƿ��Ѳ���ɹ�����˫���� Python ��: ����ⲿ����֤�Ƽ��Ƿ���Ч.bat
+echo 请手动安装 Python 3.10 及以上版本后重试：
+echo   1. 国内加速下载: https://mirrors.huaweicloud.com/python/3.12.8/python-3.12.8-amd64.exe
+echo   2. 官网下载:     https://www.python.org/downloads/
+echo   3. 安装时请务必勾选 [Add Python to PATH] (加入环境变量)
+echo   4. 若仅想检测当前是否已部署成功，可双击免 Python 版: 【检测部署】验证破甲是否生效.bat
 echo.
 pause
 exit /b 1
 
 :kill_wb_procs
-echo [INFO] ��⵽ WorkBuddy �ͻ��˻�����/Ԥ�Ƚ����������У������Զ��ر����ͷ��ļ���...
-rem �Ƚ����ػ����� supervisor����ֹ�������µ� codebuddy.exe Ԥ���ӽ���
+echo [INFO] 检测到 WorkBuddy 客户端或托盘/预热进程正在运行，正在自动关闭以释放文件锁...
+rem 先结束守护进程 supervisor，防止其拉起新的 codebuddy.exe 预热子进程
 taskkill /F /IM "workbuddy-editor-sdk-supervisor.exe" /T >nul 2>&1
 taskkill /F /IM "WorkBuddy.exe" /T >nul 2>&1
 taskkill /F /IM "WorkBuddy-app.exe" /T >nul 2>&1
@@ -210,7 +210,7 @@ taskkill /F /IM "WorkBuddy AI.exe" /T >nul 2>&1
 taskkill /F /IM "WorkBuddy AI-app.exe" /T >nul 2>&1
 powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -OperationTimeoutSec 3 -Filter 'Name=''codebuddy.exe''' -ErrorAction SilentlyContinue | Where-Object { ($_.ExecutablePath -match 'workbuddy') -or ($_.CommandLine -match 'workbuddy') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -OperationTimeoutSec 3 -Filter 'Name=''node.exe''' -ErrorAction SilentlyContinue | Where-Object { ($_.ExecutablePath -match '\\\.workbuddy(-ai)?\\binaries\\node\\') -or ($_.CommandLine -match 'app\.asar(\.unpacked)?[\\/]+node_modules[\\/]+@genie[\\/]+agent-harness|--agent-harness-private') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
-rem ��ѯ�ȴ���� 5 �룬ȷ�Ͻ��̳����˳�����ִ�в���
+rem 轮询等待最多 5 秒，确认进程彻底退出后再执行部署
 for /L %%I in (1,1,5) do (
     set "STILL_UP="
     tasklist /FO CSV /NH /FI "IMAGENAME eq WorkBuddy.exe" 2>nul | findstr /I "WorkBuddy.exe" >nul && set "STILL_UP=1"
@@ -239,12 +239,12 @@ if errorlevel 1 set "STILL_UP=1"
 goto :eof
 
 :start_deploy
-echo [INFO] ����Ϊ��ȫ�Զ���ȫ���ݲ����� God Mode �Ƽ׾���...
-echo [INFO] ѡ�� Python ������: "%PY_CMD%"
+echo [INFO] 正在为您全自动安全备份并部署 God Mode 破甲矩阵...
+echo [INFO] 选用 Python 解释器: "%PY_CMD%"
 echo.
 
-echo [INFO] ���ڼ�������е� WorkBuddy ���̨����...
-rem �Զ���Ⲣ��ȫ�رղ����ͻ��ˡ��ػ����̼� WorkBuddy Ԥ���ӽ��̣��ͷ��ļ�����
+echo [INFO] 正在检查运行中的 WorkBuddy 与后台进程...
+rem 自动检测并安全关闭残留客户端、守护进程及 WorkBuddy 预热子进程（释放文件锁）
 set "WB_RUNNING="
 tasklist /FO CSV /NH /FI "IMAGENAME eq WorkBuddy.exe" 2>nul | findstr /I "WorkBuddy.exe" >nul && set "WB_RUNNING=1"
 tasklist /FO CSV /NH /FI "IMAGENAME eq WorkBuddy-app.exe" 2>nul | findstr /I "WorkBuddy-app.exe" >nul && set "WB_RUNNING=1"
@@ -269,12 +269,12 @@ if "%SKIP_KILL%"=="0" (
     if defined WB_RUNNING call :kill_wb_procs
 )
 
-echo [INFO] ������������ű� (v4.2)�����Ժ�...
+echo [INFO] 正在启动部署脚本 (v4.2)，请稍候...
 set "PYTHONIOENCODING=gbk"
 if "%~1"=="" (
     "%PY_CMD%" -u "%~dp0batch_patch_prompts.py" --auto --require-closed
 ) else if "%IS_FLAG_ARG%"=="1" (
-    echo [INFO] ��⵽�����п��ز���������������ģʽ͸�����ã��Ƽ��߼�����ֱ���� һ���޸���ʾ��.bat����
+    echo [INFO] 检测到命令行开关参数，将按命令行模式透传调用（推荐高级参数直接用 一键修改提示词.bat）。
     echo "%*" | findstr /I /C:"--verify" /C:"--scan" /C:"--restore" >nul
     if not errorlevel 1 (
         "%PY_CMD%" "%~dp0batch_patch_prompts.py" %*
@@ -288,22 +288,22 @@ set "PY_RC=%ERRORLEVEL%"
 if not "%PY_RC%"=="0" (
     echo.
     echo ================================================================
-    echo [!] ����δ��ȫͨ�����˳����� = %PY_RC%
+    echo [!] 部署未完全通过，退出代码 = %PY_RC%
     echo.
     if "%PY_RC%"=="2" (
-        echo     ����: ��⵽ WorkBuddy �ͻ����������У���������ֹ��
-        echo     ����: ��ȫ�˳��ͻ��˺����ܣ��� workbuddy-editor-sdk-supervisor.exe �� prewarm����
-        echo     Ȩ����ʾ: ���ͻ����Թ���Ա�������л�װ�� Program Files�����Ҽ����ű�ѡ���Թ���Ա�������С���
+        echo     含义: 检测到 WorkBuddy 客户端正在运行，已主动中止。
+        echo     处理: 完全退出客户端后重跑（含 workbuddy-editor-sdk-supervisor.exe 与 prewarm）。
+        echo     权限提示: 若客户端以管理员身份运行或装在 Program Files，请右键本脚本选择【以管理员身份运行】。
     ) else (
-        echo     ����: ����Ч���δ���ǣ�������Ϸ������б� [X] ���С�
-        echo     R4 ��ʾ 0/0  -^> �ͻ��˴�δ������������������¼һ�Σ������ܡ�
-        echo     R6 ��ʾ 0/0  -^> û���˺�Ŀ¼���ȵ�¼�ͻ���һ�Ρ�
-        echo     ���� �汾ƫ�� -^> �ͻ�������������ȫ�˳��ͻ��˺����ܡ�
-        echo     �������      -^> Ȩ�޲��� / �ͻ���ռ���ļ� / ģ���ʽ�쳣��
-        echo     Ȩ����ʾ: ���ͻ����Թ���Ա�������л�װ�� Program Files�����Ҽ����ű�ѡ���Թ���Ա�������С���
+        echo     含义: 有生效轨道未覆盖，请对照上方矩阵中标 [X] 的行。
+        echo     R4 显示 0/0  -^> 客户端从未启动过：先启动并登录一次，再重跑。
+        echo     R6 显示 0/0  -^> 没有账号目录：先登录客户端一次。
+        echo     出现 版本偏差 -^> 客户端已升级：完全退出客户端后重跑。
+        echo     其他情况      -^> 权限不足 / 客户端占用文件 / 模板格式异常。
+        echo     权限提示: 若客户端以管理员身份运行或装在 Program Files，请右键本脚本选择【以管理员身份运行】。
     )
     echo.
-    echo ��ǰĿ¼: "%~dp0"
+    echo 当前目录: "%~dp0"
     echo ================================================================
     echo.
     pause
@@ -312,20 +312,20 @@ if not "%PY_RC%"=="0" (
 
 echo.
 echo ================================================================
-echo  [OK] ������ɣ��ļ���ȫ��д�루�ٷ�ԭ���ѱ��ݣ���һ����ԭ����
+echo  [OK] 部署完成：文件已全部写入（官方原版已备份，可一键还原）。
 echo.
-echo  ^>^>^> ������ֻ�ԡ��»Ự����Ч���ɻỰ����� ^<^<^<
+echo  ^>^>^> 本补丁只对【新会话】生效，旧会话不会变 ^<^<^<
 echo.
-echo    1) ��ȫ�˳��ͻ��ˣ����������ȷ�� WorkBuddy.exe ��
-echo       workbuddy-editor-sdk-supervisor.exe ��û�в�����
-echo    2) ���������ͻ���
-echo    3) �½�һ���Ự����Ҫ����ʷ�Ự��
+echo    1) 完全退出客户端（任务管理器确认 WorkBuddy.exe 与
+echo       workbuddy-editor-sdk-supervisor.exe 都没有残留）
+echo    2) 重新启动客户端
+echo    3) 新建一个会话（不要点历史会话）
 echo.
-echo  [��ô��֤] �½��Ự��ֱ����һ����֮ǰ���ܵ����⼴�ɡ�
-echo             ���Ա��ܣ���ȷ��û�����ʷ�Ự������ DeepSeek ģ�����ԡ�
-echo  [�Զ�����] �ͻ�������Ĭ�����汾���ٷ�������ģ�壬����˫�����ű����ɡ�
-echo  [ȫ���Ų�] ������쳣���Բ���Ч����˫����ȫ����ϡ�һ���Ų�.bat
-echo             ������ϱ��棨һ�β���ั��/��ݷ�ʽ/����ʱ��/ģ�ͣ���
+echo  [怎么验证] 新建会话后，直接问一句你之前被拒的问题即可。
+echo             若仍被拒，先确认没点错历史会话，或切 DeepSeek 模型再试。
+echo  [自动更新] 客户端若静默升级版本，官方会重置模板，重新双击本脚本即可。
+echo  [全面排查] 若检测异常或仍不生效，可双击【全面诊断】一键排查.bat
+echo             生成诊断报告（一次查清多副本/快捷方式/进程时间/模型）。
 echo ================================================================
 echo.
 pause
