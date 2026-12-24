@@ -1,13 +1,13 @@
 @echo off
 chcp 936 >nul
-title WorkBuddy È«ÃæÉî¶ÈÕï¶Ï v4.2 (ÅÅ²é¶à·İ°²×° / ¿ì½İ·½Ê½ / Áù¹ì / ½ø³Ì / »á»°)
+title WorkBuddy å…¨é¢æ·±åº¦è¯Šæ–­ v4.2 (æ’æŸ¥å¤šä»½å®‰è£… / å¿«æ·æ–¹å¼ / å…­è½¨ / è¿›ç¨‹ / ä¼šè¯)
 cd /d "%~dp0"
 
 echo ==========================================================================
-echo   WorkBuddy È«ÃæÉî¶ÈÕï¶Ï¹¤¾ß v4.2
-echo   Ò»´ÎĞÔÅÅ²é: ¶à·İ°²×°³åÍ» / ¿ì½İ·½Ê½´íÎ» / Áù¹ì+marketplaces /
-echo               ½ø³ÌÓëprewarm²ĞÁô / ĞÂ¾É»á»°Ê±¼ä´Á / Ê¹ÓÃµÄÄ£ĞÍ
-echo   ÌáÊ¾: Èô×°ÔÚ¼«Æ«Æ§Ä¿Â¼£¬¿ÉÖ±½Ó°Ñ WorkBuddy ÎÄ¼ş¼ĞÍÏµ½±¾ bat Í¼±êÉÏÔËĞĞ
+echo   WorkBuddy å…¨é¢æ·±åº¦è¯Šæ–­å·¥å…· v4.2
+echo   ä¸€æ¬¡æ€§æ’æŸ¥: å¤šä»½å®‰è£…å†²çª / å¿«æ·æ–¹å¼é”™ä½ / å…­è½¨+marketplaces /
+echo               è¿›ç¨‹ä¸prewarmæ®‹ç•™ / æ–°æ—§ä¼šè¯æ—¶é—´æˆ³ / ä½¿ç”¨çš„æ¨¡å‹
+echo   æç¤º: è‹¥è£…åœ¨æååƒ»ç›®å½•ï¼Œå¯ç›´æ¥æŠŠ WorkBuddy æ–‡ä»¶å¤¹æ‹–åˆ°æœ¬ bat å›¾æ ‡ä¸Šè¿è¡Œ
 echo ==========================================================================
 echo.
 
@@ -75,24 +75,24 @@ set "PY_CMD=%~f1"
 goto :eof
 
 :no_python
-echo [!] ´íÎó: Î´ÔÚÏµÍ³ PATH ÖĞ¼ì²âµ½¿ÉÔËĞĞµÄÍêÕû Python »·¾³!
-echo     ÇëÈ·±£ÒÑ°²×° Python 3.8+ ²¢¹´Ñ¡ [Add Python to PATH]¡£
-echo     ¹ÙÍø: https://www.python.org/downloads/
+echo [!] é”™è¯¯: æœªåœ¨ç³»ç»Ÿ PATH ä¸­æ£€æµ‹åˆ°å¯è¿è¡Œçš„å®Œæ•´ Python ç¯å¢ƒ!
+echo     è¯·ç¡®ä¿å·²å®‰è£… Python 3.8+ å¹¶å‹¾é€‰ [Add Python to PATH]ã€‚
+echo     å®˜ç½‘: https://www.python.org/downloads/
 echo.
 pause
 exit /b 1
 
 :run_diag
 if not exist "%~dp0workbuddy_full_diagnose.py" (
-    echo [!] ´íÎó: Í¬Ä¿Â¼ÏÂÈ±ÉÙ workbuddy_full_diagnose.py!
-    echo     Çë°Ñ±¾ .bat Óë workbuddy_full_diagnose.py ·ÅÔÚÍ¬Ò»¸öÎÄ¼ş¼ĞÀïÔÙÔËĞĞ¡£
+    echo [!] é”™è¯¯: åŒç›®å½•ä¸‹ç¼ºå°‘ workbuddy_full_diagnose.py!
+    echo     è¯·æŠŠæœ¬ .bat ä¸ workbuddy_full_diagnose.py æ”¾åœ¨åŒä¸€ä¸ªæ–‡ä»¶å¤¹é‡Œå†è¿è¡Œã€‚
     echo.
     pause
     exit /b 1
 )
 
-echo [INFO] Python ½âÊÍÆ÷: "%PY_CMD%"
-echo [INFO] ÕıÔÚÈ«ÅÌÉ¨Ãè²¢Éú³ÉÕï¶Ï±¨¸æ£¬ÇëÉÔºò 3~5 Ãë...
+echo [INFO] Python è§£é‡Šå™¨: "%PY_CMD%"
+echo [INFO] æ­£åœ¨å…¨ç›˜æ‰«æå¹¶ç”Ÿæˆè¯Šæ–­æŠ¥å‘Šï¼Œè¯·ç¨å€™ 3~5 ç§’...
 echo.
 
 set "PYTHONIOENCODING=gbk"
@@ -101,7 +101,7 @@ set "DIAG_RC=%ERRORLEVEL%"
 chcp 936 >nul
 
 echo.
-echo [ÌáÊ¾] ÍêÕûÕï¶ÏÎÄ±¾ÒÑ±£´æÔÚÍ¬Ä¿Â¼: workbuddy_diagnose_report.txt
+echo [æç¤º] å®Œæ•´è¯Šæ–­æ–‡æœ¬å·²ä¿å­˜åœ¨åŒç›®å½•: workbuddy_diagnose_report.txt
 echo.
 pause
 exit /b %DIAG_RC%
