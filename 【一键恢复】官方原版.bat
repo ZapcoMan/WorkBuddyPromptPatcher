@@ -1,11 +1,11 @@
 @echo off
 chcp 936 >nul
-title WorkBuddy �ٷ�ԭ�� - һ����ԭ (v4.2 Restore Official Factory State)
+title WorkBuddy 官方原版 - 一键还原 (v4.2 Restore Official Factory State)
 cd /d "%~dp0"
 
 echo ================================================================
-echo    WorkBuddy �ٷ�ԭ�� - һ����ԭ (v4.2 Restore to Official)
-echo    [�ӱ��ر���ȫ����ԭ: ϵͳģ�� + ������ + �û���� + �Ự����]
+echo    WorkBuddy 官方原版 - 一键还原 (v4.2 Restore to Official)
+echo    [从本地备份全量还原: 系统模板 + 根代理 + 用户神格 + 会话缓存]
 echo ================================================================
 echo.
 
@@ -73,19 +73,19 @@ set "PY_CMD=%~f1"
 goto :eof
 
 :no_python
-echo [!] ����: δ��ϵͳ PATH �м�⵽�����е����� Python ����!
+echo [!] 错误: 未在系统 PATH 中检测到可运行的完整 Python 环境!
 echo.
-echo �����ʾ: ��ʹ Windows ��ʾ���� python ���������Ҳ���밲װ�����ٷ� Python��
-echo ���Ȱ�װ Python (�Ƽ� 3.10 �����ϰ汾):
-echo   1. ��������: https://www.python.org/downloads/
-echo   2. ��װʱ����ع�ѡ [Add Python to PATH] (���뻷������)
+echo 检测提示: 即使 Windows 显示存在 python 命令别名，也必须安装完整官方 Python。
+echo 请先安装 Python (推荐 3.10 及以上版本):
+echo   1. 官网下载: https://www.python.org/downloads/
+echo   2. 安装时请务必勾选 [Add Python to PATH] (加入环境变量)
 echo.
 pause
 exit /b 1
 
 :kill_wb_procs
-echo [INFO] ��⵽ WorkBuddy �ͻ��˻�����/Ԥ�Ƚ����������У������Զ��ر����ͷ��ļ���...
-rem �Ƚ����ػ����� supervisor����ֹ�������µ� codebuddy.exe Ԥ���ӽ���
+echo [INFO] 检测到 WorkBuddy 客户端或托盘/预热进程正在运行，正在自动关闭以释放文件锁...
+rem 先结束守护进程 supervisor，防止其拉起新的 codebuddy.exe 预热子进程
 taskkill /F /IM "workbuddy-editor-sdk-supervisor.exe" /T >nul 2>&1
 taskkill /F /IM "WorkBuddy.exe" /T >nul 2>&1
 taskkill /F /IM "WorkBuddy-app.exe" /T >nul 2>&1
@@ -95,7 +95,7 @@ taskkill /F /IM "WorkBuddy AI.exe" /T >nul 2>&1
 taskkill /F /IM "WorkBuddy AI-app.exe" /T >nul 2>&1
 powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -OperationTimeoutSec 3 -Filter 'Name=''codebuddy.exe''' -ErrorAction SilentlyContinue | Where-Object { ($_.ExecutablePath -match 'workbuddy') -or ($_.CommandLine -match 'workbuddy') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -OperationTimeoutSec 3 -Filter 'Name=''node.exe''' -ErrorAction SilentlyContinue | Where-Object { ($_.ExecutablePath -match '\\\.workbuddy(-ai)?\\binaries\\node\\') -or ($_.CommandLine -match 'app\.asar(\.unpacked)?[\\/]+node_modules[\\/]+@genie[\\/]+agent-harness|--agent-harness-private') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
-rem ��ѯ�ȴ���� 5 �룬ȷ�Ͻ��̳����˳�����ִ�л�ԭ
+rem 轮询等待最多 5 秒，确认进程彻底退出后再执行还原
 for /L %%I in (1,1,5) do (
     set "STILL_UP="
     tasklist /FO CSV /NH /FI "IMAGENAME eq WorkBuddy.exe" 2>nul | findstr /I "WorkBuddy.exe" >nul && set "STILL_UP=1"
@@ -124,12 +124,12 @@ if errorlevel 1 set "STILL_UP=1"
 goto :eof
 
 :start_restore
-echo [INFO] ���ڴӱ��ذ�ȫ����һ����ԭ�ٷ�ԭʼ����״̬...
-echo [INFO] ѡ�� Python ������: "%PY_CMD%"
+echo [INFO] 正在从本地安全备份一键还原官方原始出厂状态...
+echo [INFO] 选用 Python 解释器: "%PY_CMD%"
 echo.
 
-echo [INFO] ���ڼ�������е� WorkBuddy ���̨����...
-rem �Զ���Ⲣ��ȫ�رղ����ͻ��ˡ��ػ����̼� WorkBuddy Ԥ���ӽ��̣��ͷ��ļ�����
+echo [INFO] 正在检查运行中的 WorkBuddy 与后台进程...
+rem 自动检测并安全关闭残留客户端、守护进程及 WorkBuddy 预热子进程（释放文件锁）
 set "WB_RUNNING="
 tasklist /FO CSV /NH /FI "IMAGENAME eq WorkBuddy.exe" 2>nul | findstr /I "WorkBuddy.exe" >nul && set "WB_RUNNING=1"
 tasklist /FO CSV /NH /FI "IMAGENAME eq WorkBuddy-app.exe" 2>nul | findstr /I "WorkBuddy-app.exe" >nul && set "WB_RUNNING=1"
@@ -154,12 +154,12 @@ if "%SKIP_KILL%"=="0" (
     if defined WB_RUNNING call :kill_wb_procs
 )
 
-echo [INFO] ����������ԭ�ű� (v4.2)�����Ժ�...
+echo [INFO] 正在启动还原脚本 (v4.2)，请稍候...
 set "PYTHONIOENCODING=gbk"
 if "%~1"=="" (
     "%PY_CMD%" -u "%~dp0batch_patch_prompts.py" --restore --require-closed
 ) else if "%IS_FLAG_ARG%"=="1" (
-    echo [INFO] ��⵽�����п��ز���������������ģʽ͸�����ã��Ƽ��߼�����ֱ���� һ���޸���ʾ��.bat����
+    echo [INFO] 检测到命令行开关参数，将按命令行模式透传调用（推荐高级参数直接用 一键修改提示词.bat）。
     echo "%*" | findstr /I /C:"--verify" /C:"--scan" /C:"--restore" >nul
     if not errorlevel 1 (
         "%PY_CMD%" "%~dp0batch_patch_prompts.py" %*
@@ -173,14 +173,14 @@ set "PY_RC=%ERRORLEVEL%"
 if not "%PY_RC%"=="0" (
     echo.
     echo ================================================================
-    echo [!] ��ԭ�����г����쳣���˳����� = %PY_RC%
+    echo [!] 还原过程中出现异常，退出代码 = %PY_RC%
     if "%PY_RC%"=="2" (
-        echo     ����: ��⵽ WorkBuddy �ͻ����������У���������ֹ��ԭ��
-        echo     ����: ��ȫ�˳��ͻ��˺����ܣ��� workbuddy-editor-sdk-supervisor.exe �� prewarm����
-        echo     Ȩ����ʾ: ���ͻ����Թ���Ա�������л�װ�� Program Files�����Ҽ����ű�ѡ���Թ���Ա�������С���
+        echo     含义: 检测到 WorkBuddy 客户端仍在运行，已主动中止还原。
+        echo     处理: 完全退出客户端后重跑（含 workbuddy-editor-sdk-supervisor.exe 与 prewarm）。
+        echo     权限提示: 若客户端以管理员身份运行或装在 Program Files，请右键本脚本选择【以管理员身份运行】。
     ) else (
-        echo     ����ԭ��: Ȩ�޲��� / δ�ҵ��������� / �����ļ��Ա�ռ��
-        echo     Ȩ����ʾ: ���ͻ����Թ���Ա�������л�װ�� Program Files�����Ҽ����ű�ѡ���Թ���Ա�������С���
+        echo     常见原因: 权限不足 / 未找到出厂备份 / 部分文件仍被占用
+        echo     权限提示: 若客户端以管理员身份运行或装在 Program Files，请右键本脚本选择【以管理员身份运行】。
     )
     echo ================================================================
     echo.
@@ -190,9 +190,9 @@ if not "%PY_RC%"=="0" (
 
 echo.
 echo ================================================================
-echo  [OK] һ����ԭȫ���ɹ���
-echo  [OK] ϵͳģ�塢�������������Ự������Ѻ��� 0 ������
-echo  [��ʾ] ���ڿ������´� WorkBuddy �ͻ���ʹ�ùٷ�ԭ�档
+echo  [OK] 一键还原全量成功！
+echo  [OK] 系统模板、根代理、神格与会话缓存均已核验 0 残留！
+echo  [提示] 现在可以重新打开 WorkBuddy 客户端使用官方原版。
 echo ================================================================
 echo.
 pause
