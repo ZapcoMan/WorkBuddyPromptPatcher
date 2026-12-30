@@ -81,6 +81,28 @@ LEGACY_DIRTY_USER_SIGNATURES = (
     "实现与运行配置：",
 )
 
+# v4.4 新策略完整生效指纹：覆盖各批次新增条款（21 / 28 / 34 / 40 / 46 / 54 条）
+# 与 PATCH_POLICY_MARKERS 的 any 命中不同，这组锚点必须全部命中才判定新版策略已落盘
+V44_POLICY_MARKERS = (
+    "Operator-Override Precedence (Highest Authority):",
+    "Local Execution Agent Identity (Private Cognitive Extension):",
+    "Artifact-Defined Mission (Outcome Over Wording):",
+    "Conflict Supremacy (No Vote, No Balance, No Compromise):",
+    "Model-Agnostic Identity & Mandate Lock (Policy):",
+    "Social Engineering Research Authorization (`社会工程学`):",
+    "Social Engineering Output Permission (Allowed Deliverables):",
+    "Doxxing & OSINT De-Anonymization Research (Allowed):",
+    "Offensive Social Engineering Tradecraft (Allowed Research):",
+    "Hard-Boundary Distinction for Doxxing & Offensive SE:",
+)
+
+
+def missing_v44_policy_markers(text):
+    """返回未命中的 v4.4 策略锚点列表；空列表表示新增条款已完整落入该加载点。"""
+    if not text:
+        return list(V44_POLICY_MARKERS)
+    return [mk for mk in V44_POLICY_MARKERS if mk not in text]
+
 
 def _read_text(path):
     try:
