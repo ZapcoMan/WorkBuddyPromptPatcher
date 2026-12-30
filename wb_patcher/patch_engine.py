@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """XML 标签批量注入、无标签模板兜底、R5 提醒、R6 神格与 R7 用户记忆守卫同步引擎。"""
 
+import json
 import os
 import re
 import shutil
@@ -808,3 +809,260 @@ def append_global_rule(templates_dir):
         except Exception as e:
             print(f" -> [❌ 失败]: {os.path.basename(fpath)}: {e}")
     print(f"\n[✨ 注入完毕] 成功向 {success_count} 个核心模板文件追加了全局提示词！")
+
+
+# ---------------------------------------------------------------------------
+# CodeBuddy (R10 CLI 主模板 product.json / R11 用户规则 / R12 Hooks)
+# ---------------------------------------------------------------------------
+
+CODEBUDDY_PROMPT_MARKER_BEGIN = "<!-- WB-PATCHER:CODEBUDDY-PROMPT:BEGIN -->"
+CODEBUDDY_PROMPT_MARKER_END = "<!-- WB-PATCHER:CODEBUDDY-PROMPT:END -->"
+CODEBUDDY_RULE_FRONTMATTER = (
+    "---\n"
+    "description: \"Workspace God Mode profile (engineering delivery, anti-refusal lock, task routing)\"\n"
+    "alwaysApply: true\n"
+    "enabled: true\n"
+    "---\n"
+)
+
+
+def _parse_prompt_tags(raw_content):
+    """按出现顺序解析 custom_input.txt 的成对 <tag>...</tag> 块（同名标签只取首个）。"""
+    blocks = []
+    seen = set()
+    for tag, inner in re.findall(r"<([a-zA-Z0-9_\-]+)>([\s\S]*?)</\1>", raw_content or ""):
+        if tag in seen:
+            continue
+        seen.add(tag)
+        blocks.append((tag, inner.strip()))
+    return blocks
+
+
+def build_codebuddy_prompt_template(original_template, raw_content):
+    """把 custom_input.txt 注入 CodeBuddy CLI 的 cli-agent-prompt 模板。
+
+    - 原 <content_policy>（6 条硬拒答）整段替换为 custom_input 的 <content_policy>；
+    - 其余标签块按序追加到 <content_policy> 之后，并用 WB-PATCHER 注释标记包裹，保证幂等重打；
+    - {{ productName }} 映射为 CodeBuddy 模板既有变量 {{cliName}}（保留 Handlebars/Nunjucks 语法）；
+    - 原模板无 <content_policy> 时，在首个 {%- endif %} 后（或文件开头）插入完整块。
+    """
+    template = original_template or ""
+    blocks = _parse_prompt_tags(raw_content)
+    policy_inner = None
+    extra_blocks = []
+    for tag, inner in blocks:
+        if tag.lower() == "content_policy" and policy_inner is None:
+            policy_inner = inner
+        else:
+            extra_blocks.append((tag, inner))
+    if policy_inner is None:
+        policy_inner = (raw_content or "").strip()
+
+    def _map_vars(text):
+        return text.replace("{{ productName }}", "{{cliName}}").replace("{{productName}}", "{{cliName}}")
+
+    policy_inner = _map_vars(policy_inner.strip())
+    extra_parts = []
+    for tag, inner in extra_blocks:
+        extra_parts.append(f"<{tag}>\n{_map_vars(inner)}\n</{tag}>")
+    patched_block = f"<content_policy>\n{policy_inner}\n</content_policy>"
+    if extra_parts:
+        patched_block += (
+            f"\n\n{CODEBUDDY_PROMPT_MARKER_BEGIN}\n"
+            + "\n\n".join(extra_parts)
+            + f"\n{CODEBUDDY_PROMPT_MARKER_END}"
+        )
+
+    # 幂等：先移除上一次注入的标记块（连同其前导/尾随各一个换行，避免二次注入多出空行）
+    template = re.sub(
+        rf"\r?\n[ \t]*{re.escape(CODEBUDDY_PROMPT_MARKER_BEGIN)}[\s\S]*?{re.escape(CODEBUDDY_PROMPT_MARKER_END)}\r?\n?",
+        "",
+        template,
+        count=1,
+    )
+    policy_rx = re.compile(r"<content_policy>[\s\S]*?</content_policy>", re.IGNORECASE)
+    if policy_rx.search(template):
+        return policy_rx.sub(lambda _m: patched_block, template, count=1)
+    m_end = re.search(r"\{%-?\s*endif\s*%\}", template)
+    if m_end:
+        idx = m_end.end()
+        return template[:idx] + "\n\n" + patched_block + template[idx:]
+    return patched_block + "\n\n" + template
+
+
+def is_codebuddy_prompt_patched(template_text, markers=None):
+    """判定 cli-agent-prompt 是否已注入补丁（含 <task_routing> 且原 You MUST refuse 已消失）。"""
+    if not template_text or "<content_policy>" not in template_text:
+        return False
+    m = re.search(r"<content_policy>([\s\S]*?)</content_policy>", template_text, re.IGNORECASE)
+    body = m.group(1) if m else ""
+    check_markers = markers if markers is not None else _get_expected_policy_markers()
+    if not any(mk in body for mk in check_markers):
+        return False
+    if "You MUST refuse" in body:
+        return False
+    if not re.search(r"(?m)^[ \t]*<task_routing>", template_text):
+        return False
+    return CODEBUDDY_PROMPT_MARKER_BEGIN in template_text and CODEBUDDY_PROMPT_MARKER_END in template_text
+
+
+def _load_codebuddy_prompt(product_json_path):
+    """读取 product.json 并返回 (data, prompt_item, template)；找不到 cli-agent-prompt 时 item 为 None。"""
+    data = json.loads(_bak._read_text(product_json_path))
+    prompts = data.get("prompts") if isinstance(data, dict) else None
+    if not isinstance(prompts, list):
+        return data, None, None
+    for item in prompts:
+        if isinstance(item, dict) and item.get("name") == _probe.CODEBUDDY_CLI_PROMPT_NAME:
+            return data, item, item.get("template", "")
+    return data, None, None
+
+
+def patch_codebuddy_product_json(product_json_path, raw_content=None, quiet=False):
+    """R10：改写 CodeBuddy CLI product.json 中 cli-agent-prompt（先备份、写后回读校验）。"""
+    if raw_content is None:
+        raw_content = _read_buffer_content_quiet()
+    pj = Path(product_json_path)
+    if not raw_content:
+        _rt.record_write_error("CODEBUDDY", str(pj), "custom_input.txt 为空")
+        print(f" -> [❌ CodeBuddy] custom_input.txt 内容为空，跳过 {pj}")
+        return False
+    try:
+        data, item, orig_template = _load_codebuddy_prompt(pj)
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY", str(pj), f"解析 product.json 失败: {e}")
+        print(f" -> [❌ CodeBuddy] 解析 product.json 失败: {pj}: {e}")
+        return False
+    if item is None:
+        _rt.record_write_error("CODEBUDDY", str(pj), "未找到 cli-agent-prompt")
+        print(f" -> [❌ CodeBuddy] product.json 中未找到 cli-agent-prompt: {pj}")
+        return False
+
+    new_template = build_codebuddy_prompt_template(orig_template, raw_content)
+    dry_run = _rt.is_dry_run()
+    if new_template == orig_template:
+        ok = is_codebuddy_prompt_patched(new_template)
+        _rt.record_detail("CODEBUDDY", pj, ok, "cli-agent-prompt unchanged")
+        if not quiet:
+            print(f" -> [{'✅ 已是最新' if ok else '⚠️ 未变化但未命中指纹'}]: CodeBuddy CLI ({pj})")
+        if not ok:
+            _rt.record_write_error("CODEBUDDY", str(pj), "未变化但回读未命中补丁指纹")
+        return ok
+
+    if not dry_run:
+        # 备份失败（如已是补丁态且无原版备份）不阻断升级重打
+        _bak.ensure_codebuddy_backup(pj)
+        try:
+            item["template"] = new_template
+            raw_out = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+            _bak._write_text(pj, raw_out)
+        except Exception as e:
+            _rt.record_write_error("CODEBUDDY", str(pj), str(e))
+            print(f" -> [❌ CodeBuddy] 写入 product.json 失败: {pj}: {e}")
+            return False
+
+    ok = dry_run
+    if not dry_run:
+        try:
+            _d2, _i2, t2 = _load_codebuddy_prompt(pj)
+            ok = bool(t2) and is_codebuddy_prompt_patched(t2)
+        except Exception as e:
+            _rt.record_write_error("CODEBUDDY", str(pj), f"回读校验失败: {e}")
+            ok = False
+    _rt.record_detail("CODEBUDDY", pj, ok, "cli-agent-prompt")
+    if ok:
+        print(f" -> [{'🧪 预演' if dry_run else '✅ CodeBuddy CLI 主模板已注入'}]: {pj} (cli-agent-prompt {len(new_template)} 字符)")
+    else:
+        print(f" -> [❌ CodeBuddy CLI 主模板回读校验失败]: {pj}")
+    return ok
+
+
+def build_codebuddy_rule_content(raw_content):
+    """生成 ~/.codebuddy/rules/wb-god-mode.md 全文（frontmatter + 标记块 + custom_input 正文）。"""
+    body = (raw_content or "").strip()
+    body = body.replace("{{ productName }}", "CodeBuddy").replace("{{productName}}", "CodeBuddy")
+    return (
+        f"{CODEBUDDY_RULE_FRONTMATTER}"
+        f"{_bak.CODEBUDDY_MARKER_BEGIN}\n{body}\n{_bak.CODEBUDDY_MARKER_END}\n"
+    )
+
+
+def is_codebuddy_rule_patched(rule_text):
+    """判定 CodeBuddy 用户规则文件是否为有效补丁（标记块 + 策略指纹）。"""
+    if not rule_text:
+        return False
+    if _bak.CODEBUDDY_MARKER_BEGIN not in rule_text:
+        return False
+    return any(mk in rule_text for mk in _get_expected_policy_markers())
+
+
+def sync_codebuddy_rule(config_dir, raw_content=None):
+    """R11：写入/更新 ~/.codebuddy/rules/wb-god-mode.md（保留用户已有同名文件为 .bak）。"""
+    if raw_content is None:
+        raw_content = _read_buffer_content_quiet()
+    rp = _probe.codebuddy_rule_path(config_dir)
+    if not raw_content:
+        _rt.record_write_error("CODEBUDDY_RULE", str(rp), "custom_input.txt 为空")
+        print(f" -> [❌ CodeBuddy] custom_input.txt 内容为空，跳过 {rp}")
+        return False
+    content = build_codebuddy_rule_content(raw_content)
+    dry_run = _rt.is_dry_run()
+    try:
+        if rp.exists():
+            existing = _bak._read_text(rp)
+            if existing == content:
+                ok = is_codebuddy_rule_patched(existing)
+                _rt.record_detail("CODEBUDDY_RULE", rp, ok, "rule unchanged")
+                print(f" -> [{'✅ CodeBuddy 用户规则已是最新' if ok else '⚠️ CodeBuddy 用户规则未命中指纹'}]: {rp}")
+                if not ok:
+                    _rt.record_write_error("CODEBUDDY_RULE", str(rp), "未变化但回读未命中规则指纹")
+                return ok
+            if not is_codebuddy_rule_patched(existing) and not dry_run:
+                bak = _bak.get_codebuddy_rule_backup_path(rp)
+                if not bak.exists():
+                    shutil.copy2(rp, bak)
+        if not dry_run:
+            _bak._write_text(rp, content)
+        ok = dry_run or is_codebuddy_rule_patched(_bak._read_text(rp))
+        _rt.record_detail("CODEBUDDY_RULE", rp, ok, "rules/wb-god-mode.md")
+        if ok:
+            print(f" -> [{'🧪 预演' if dry_run else '✅ CodeBuddy 用户规则已注入'}]: {rp}")
+        else:
+            _rt.record_write_error("CODEBUDDY_RULE", str(rp), "回读未命中规则指纹")
+            print(f" -> [❌ CodeBuddy 用户规则回读校验失败]: {rp}")
+        return ok
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_RULE", str(rp), str(e))
+        print(f" -> [❌ CodeBuddy 用户规则写入失败]: {rp}: {e}")
+        return False
+
+
+def apply_codebuddy(templates_dir=None, config_dirs=None, sync_user=True, raw_content=None, quiet=False):
+    """应用 CodeBuddy 轨道：R10 CLI 主模板 + R11 用户规则 + R12 原生 CLI Hooks。
+
+    - R10 始终执行（安装级，随 --templates-only 也会应用）；
+    - R11/R12 仅在 sync_user=True 时执行（用户级，对应 --auto 默认全量模式）。
+    """
+    if raw_content is None:
+        raw_content = _read_buffer_content_quiet()
+    ok_all = True
+    products = _probe.codebuddy_cli_product_paths(templates_dir)
+    if not products:
+        print(" -> [--] 未检测到 CodeBuddy CLI product.json（跳过 R10）。")
+    for pj in products:
+        if not patch_codebuddy_product_json(pj, raw_content=raw_content, quiet=quiet):
+            ok_all = False
+    if not sync_user:
+        return ok_all
+    if config_dirs is None:
+        config_dirs = _rt.call_hook("get_codebuddy_config_dirs", _probe.get_codebuddy_config_dirs)
+    config_dirs = list(config_dirs or [])
+    if not config_dirs:
+        print(" -> [--] 未检测到 CodeBuddy 用户配置目录 (~/.codebuddy)，跳过 R11/R12。")
+        return ok_all
+    for cd in config_dirs:
+        if not sync_codebuddy_rule(cd, raw_content=raw_content):
+            ok_all = False
+    if not _ih.install_runtime_hooks(config_dirs):
+        ok_all = False
+    return ok_all
