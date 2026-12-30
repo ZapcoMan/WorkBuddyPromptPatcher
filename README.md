@@ -134,7 +134,6 @@ python batch_patch_prompts.py --restore            # 一键无损还原官方初
 ```text
 WorkBuddyPromptPatcher/
 ├── 📄 README.md                          # 项目说明（本文件）
-├── 📄 README-macOS.md                    # macOS 适配说明原始文档
 ├── 📂 docs/                              # 归档与深度技术文档
 │   ├── ARCHITECTURE.md                   # 技术架构、覆盖矩阵与版本演进
 │   ├── DEPLOYMENT.md                     # 部署、移植与排障指南
