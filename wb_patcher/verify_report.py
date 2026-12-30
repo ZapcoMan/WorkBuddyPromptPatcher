@@ -318,7 +318,7 @@ def verify_matrix(templates_dir, skip_rails=None):
         attach_diag("R10", "CodeBuddy CLI product.json 未命中补丁指纹（未注入 / 客户端升级后新目录 / 无写权限）")
 
     cb_cfg_dirs = _probe.get_codebuddy_config_dirs()
-    if "R6" not in skip_set and "R9" not in skip_set and "R11" not in skip_set:
+    if "R11" not in skip_set:
         cb_rules = [_probe.codebuddy_rule_path(cd) for cd in cb_cfg_dirs]
         rail(
             "R11",
@@ -328,7 +328,7 @@ def verify_matrix(templates_dir, skip_rails=None):
             hint="~/.codebuddy/rules/wb-god-mode.md 尚未写入（重跑 --auto）",
             optional=True,
         )
-    if "R6" not in skip_set and "R9" not in skip_set and "R12" not in skip_set:
+    if "R12" not in skip_set:
         ok_cb, tot_cb, bad_cb = _ih.verify_runtime_hooks(cb_cfg_dirs)
         if tot_cb == 0:
             rails.append({
