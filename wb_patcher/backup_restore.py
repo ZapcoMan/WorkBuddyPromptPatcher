@@ -302,8 +302,85 @@ def restore_codebuddy_rule(rule_path):
         return False
 
 
+# ---------------------------------------------------------------------------
+# CodeBuddy IDE 插件提示词配置（R13 product.json / product-config-*.json）备份 / 还原
+# ---------------------------------------------------------------------------
+
+_CODEBUDDY_PROMPT_MARKER = "<!-- WB-PATCHER:CODEBUDDY-PROMPT:BEGIN -->"
+
+
+def get_codebuddy_ide_backup_path(json_path):
+    """CodeBuddy IDE 提示词配置原版备份路径（用户级 STATE_DIR，文件名保留以便辨识）。"""
+    norm = str(_probe._safe_resolve(Path(json_path))).lower()
+    key = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:12]
+    return Path(_probe.STATE_DIR) / "backups" / "codebuddy-ide" / key / Path(json_path).name
+
+
+def ensure_codebuddy_ide_backup(json_path):
+    """改写 CodeBuddy IDE 提示词配置前创建/刷新未打补丁的原版备份，拒绝脏备份。"""
+    if _rt.is_dry_run():
+        return True
+    p = Path(json_path)
+    bak = get_codebuddy_ide_backup_path(p)
+    try:
+        cur = _read_text(p)
+        patched_cur = _CODEBUDDY_PROMPT_MARKER in cur
+        if not bak.exists():
+            if patched_cur:
+                print(" -> [!] CodeBuddy IDE 提示词配置已是补丁状态且无原版备份，跳过备份（如需还原请重装/更新 IDE 插件）")
+                return False
+            bak.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, bak)
+            print(f" -> [📦 CodeBuddy IDE 原版提示词配置备份]: {bak}")
+            return True
+        if not patched_cur and _read_text(bak) != cur:
+            shutil.copy2(p, bak)
+            print(" -> [🆕 CodeBuddy IDE 插件提示词已更新，已刷新原版备份]")
+        return True
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_IDE_BACKUP", str(p), str(e))
+        return False
+
+
+def restore_codebuddy_ide_file(json_path, runtime=False):
+    """还原 CodeBuddy IDE 提示词配置：优先恢复备份；运行时配置无备份时直接移除（插件会按母版重建）。"""
+    p = Path(json_path)
+    bak = get_codebuddy_ide_backup_path(p)
+    if _rt.is_dry_run():
+        return True
+    try:
+        if bak.is_file():
+            shutil.copy2(bak, p)
+            bak.unlink()
+            print(f" -> [⏪ 已还原 CodeBuddy IDE 提示词配置]: {p}")
+            return True
+        if _CODEBUDDY_PROMPT_MARKER in _read_text(p):
+            if runtime:
+                p.unlink()
+                print(f" -> [⏪ 已移除补丁态运行时配置（插件将按原版母版重新生成）]: {p.name}")
+                return True
+            print(f" -> [!] 未找到 CodeBuddy IDE 原版备份，无法还原: {p}（请重装/更新 IDE 插件）")
+            return False
+        return True
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_IDE_RESTORE", str(p), str(e))
+        return False
+
+
+def restore_codebuddy_ide():
+    """一键还原全部 CodeBuddy IDE 插件提示词配置（母版 product.json + 运行时 product-config-*.json）。"""
+    ok_all = True
+    for p in _rt.call_hook("codebuddy_ide_product_json_paths", _probe.codebuddy_ide_product_json_paths):
+        if not restore_codebuddy_ide_file(p, runtime=False):
+            ok_all = False
+    for p in _rt.call_hook("codebuddy_ide_runtime_config_paths", _probe.codebuddy_ide_runtime_config_paths):
+        if not restore_codebuddy_ide_file(p, runtime=True):
+            ok_all = False
+    return ok_all
+
+
 def restore_codebuddy(target_dirs=None, config_dirs=None):
-    """一键还原 CodeBuddy CLI 主模板与用户级规则文件（不卸载 Hooks，Hooks 由调用方统一处理）。"""
+    """一键还原 CodeBuddy CLI 主模板、用户级规则文件与 IDE 插件提示词配置（不卸载 Hooks，Hooks 由调用方统一处理）。"""
     ok_all = True
     products, seen = [], set()
     tdirs = list(target_dirs or [])
@@ -330,6 +407,8 @@ def restore_codebuddy(target_dirs=None, config_dirs=None):
         except Exception as e:
             _rt.record_write_error("CODEBUDDY_RULE", str(cd), str(e))
             ok_all = False
+    if not restore_codebuddy_ide():
+        ok_all = False
     return ok_all
 
 
