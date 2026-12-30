@@ -136,13 +136,13 @@ xattr -d com.apple.quarantine 本目录/*.command
 ```bash
 cd /path/to/WorkBuddy-Prompt-Patcher
 
-python3 batch_patch_prompts.py --auto            # 部署（WorkBuddy 九轨 + CodeBuddy R10-R12）
+python3 batch_patch_prompts.py --auto            # 部署（WorkBuddy 九轨 + CodeBuddy R10-R13）
 python3 batch_patch_prompts.py --verify          # 全轨校验（加 --target workbuddy / codebuddy 只看单侧）
 python3 batch_patch_prompts.py --auto --dry-run  # 预演（零副作用）
-python3 batch_patch_prompts.py --restore         # 一键还原（--restore --target codebuddy 只还原 CodeBuddy 三轨）
+python3 batch_patch_prompts.py --restore         # 一键还原（--restore --target codebuddy 只还原 CodeBuddy 四轨）
 ```
 
-> CodeBuddy 侧（R10–R12）同样适用：R10 改写 CLI 包内 `resources/app.asar.unpacked/cli/product.json` 的 `cli-agent-prompt`，R11 写入 `~/.codebuddy/rules/wb-god-mode.md`，R12 在 `~/.codebuddy/settings.json` 挂原生 CLI Hooks。由于 `product.json` 位于 `.app` 包内，`--auto` 完成后仍会自动触发 `macos_resign.sh` 重签；单独执行 `--target codebuddy` 后若提示签名问题，手动跑一次 `./macos_resign.sh "/Applications/WorkBuddy.app"` 即可。
+> CodeBuddy 侧（R10–R13）同样适用：R10 改写 CLI 包内 `resources/app.asar.unpacked/cli/product.json` 的 `cli-agent-prompt`，R11 写入 `~/.codebuddy/rules/wb-god-mode.md`，R12 在 `~/.codebuddy/settings.json` 挂原生 CLI Hooks，R13 改写 JetBrains CodeBuddy 插件（`~/Library/Application Support/JetBrains/*/plugins/coding-copilot-jetbrains/vsix/extension/product.json` 母版与 `~/Library/Application Support/CodeBuddyExtension/Data/Public/agent-harness/product/product-config-*.json` 运行时配置）中的 6 条 agent 提示词。由于 CLI `product.json` 位于 `.app` 包内，`--auto` 完成后仍会自动触发 `macos_resign.sh` 重签；单独执行 `--target codebuddy` 后若提示签名问题，手动跑一次 `./macos_resign.sh "/Applications/WorkBuddy.app"` 即可。R13 改完后需完全退出并重启对应 JetBrains IDE，新开的插件会话才会加载补丁。
 
 ### 单独重签名（改过 `.app` 内文件后手动执行）
 
