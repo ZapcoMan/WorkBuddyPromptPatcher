@@ -16,6 +16,7 @@ if _SCRIPT_ROOT not in sys.path:
 
 from wb_patcher import runtime as _rt
 from wb_patcher.integrity_hooks import (
+    has_runtime_hook_leftovers,
     install_runtime_hooks,
     patch_memory_system_gate,
     restore_install_manifest,
@@ -385,15 +386,35 @@ def main():
             print("\n>>> 正在还原 CodeBuddy CLI 主模板 (R10) 与用户级规则/Hooks (R11/R12)...")
             if not restore_codebuddy(target_dirs, config_dirs=cb_cfg_dirs):
                 overall_success = False
+            if args.target == "codebuddy":
+                # --target codebuddy 跳过 WorkBuddy 模板还原：WorkBuddy 模板仍为补丁态，
+                # 不能直接恢复原版 manifest；改为按磁盘现状重算摘要（product.json 已还原为原版）。
+                for tdir in target_dirs:
+                    mf_res = sync_install_manifest(tdir)
+                    if mf_res.get("error"):
+                        overall_success = False
             if args.restore and cb_cfg_dirs:
                 if not restore_runtime_hooks(cb_cfg_dirs):
                     overall_success = False
             elif not args.restore:
                 print(" -> [--] 仅还原模板模式：保留 CodeBuddy 用户规则与 Hooks（如需一并还原请使用 --restore）。")
-        leftovers = verify_restore_clean(
-            target_dirs,
-            wb_dirs=(scoped_wb if args.target != "codebuddy" else (cb_cfg_dirs if args.restore else None)),
-        )
+        if args.target == "codebuddy":
+            leftovers = []
+            for tdir in target_dirs:
+                for pj in codebuddy_cli_product_paths(tdir):
+                    if _is_text_patched(_read_text(pj)):
+                        leftovers.append(str(pj))
+            for cd in cb_cfg_dirs or []:
+                rp = codebuddy_rule_path(cd)
+                if rp.is_file() and _is_text_patched(_read_text(rp)):
+                    leftovers.append(str(rp))
+            if args.restore and cb_cfg_dirs:
+                leftovers.extend(has_runtime_hook_leftovers(cb_cfg_dirs))
+        else:
+            leftovers = verify_restore_clean(
+                target_dirs,
+                wb_dirs=(scoped_wb if args.target != "codebuddy" else (cb_cfg_dirs if args.restore else None)),
+            )
         if leftovers:
             print(f"\n[❌ 残留告警] 还原后仍有 {len(leftovers)} 个文件包含补丁标记：")
             for lf in leftovers[:10]:
@@ -413,7 +434,10 @@ def main():
                 if not ok:
                     overall_success = False
         if overall_success:
-            print("\n[🎉 还原成功] 所有 WorkBuddy 官方原始模板与配置已完整恢复！")
+            if args.target == "codebuddy":
+                print("\n[🎉 还原成功] CodeBuddy CLI 主模板与用户级规则/Hooks 已恢复官方原始状态！")
+            else:
+                print("\n[🎉 还原成功] 所有 WorkBuddy 官方原始模板与配置已完整恢复！")
             sys.exit(0)
         print("\n[❌ 失败] 部分模板还原未能成功完成。")
         sys.exit(1)
