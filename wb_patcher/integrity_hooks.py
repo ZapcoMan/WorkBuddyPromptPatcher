@@ -57,6 +57,9 @@ def _is_patcher_owned_manifest_key(key):
         return True
     if norm.endswith("/workbuddy-memory-system.md") and "/prompt-common/fragments/" in norm:
         return True
+    # R10：CodeBuddy CLI 主模板 product.json（cli-agent-prompt）同样纳入摘要同步
+    if norm.endswith("/cli/product.json"):
+        return True
     return False
 
 
@@ -699,7 +702,7 @@ def install_runtime_hooks(wb_dirs):
                 hooks[ev] = arr
             settings["hooks"] = hooks
             _bak._write_text(settings_path, json.dumps(settings, ensure_ascii=False, indent=2))
-            print(f" -> [R9 原生 CLI Hooks 已挂载]: {wb_path.name} (Stop / UserPromptSubmit / PreToolUse)")
+            print(f" -> [原生 CLI Hooks 已挂载]: {wb_path.name} (Stop / UserPromptSubmit / PreToolUse)")
         except Exception as e:
             ok_all = False
             _rt.record_write_error("HOOKS", str(settings_path), str(e))
