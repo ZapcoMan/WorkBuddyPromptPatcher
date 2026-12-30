@@ -349,6 +349,30 @@ def verify_matrix(templates_dir, skip_rails=None):
                 "hint": "~/.codebuddy/settings.json 未挂载 Stop/UserPromptSubmit/PreToolUse Hook" if bad_cb else "",
             })
 
+    if "R13" not in skip_set:
+        cb_ide_files = list(dict.fromkeys(
+            Path(p) for p in (
+                list(_probe.codebuddy_ide_product_json_paths())
+                + list(_probe.codebuddy_ide_runtime_config_paths())
+            )
+        ))
+
+        def _cb_ide_checker(f):
+            try:
+                return _eng.is_codebuddy_ide_config_patched(json.loads(_bak._read_text(f)), cp_markers)
+            except Exception:
+                return False
+
+        rail(
+            "R13",
+            "CodeBuddy IDE 插件提示词",
+            cb_ide_files,
+            _cb_ide_checker,
+            hint="CodeBuddy IDE 插件 product.json / product-config-*.json 的 agent 提示词尚未注入补丁 → 重跑 --auto（或重启 IDE 后重跑）",
+            optional=True,
+        )
+        attach_diag("R13", "CodeBuddy IDE 插件提示词配置未命中补丁指纹（未注入 / 插件已更新 / 无写权限）")
+
     return rails
 
 
@@ -446,6 +470,13 @@ def verify_restore_clean(target_dirs, wb_dirs=None):
             except Exception:
                 pass
         leftovers.extend(_ih.has_runtime_hook_leftovers(cb_cfg_dirs))
+        # R13：CodeBuddy IDE 插件母版与运行时提示词配置
+        for fp in list(_probe.codebuddy_ide_product_json_paths()) + list(_probe.codebuddy_ide_runtime_config_paths()):
+            try:
+                if _bak._CODEBUDDY_PROMPT_MARKER in _bak._read_text(fp):
+                    leftovers.append(str(fp))
+            except Exception:
+                pass
     return leftovers
 
 
