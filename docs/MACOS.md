@@ -1,6 +1,6 @@
 # macOS 适配深度分析与补充
 
-> 本文档由 `README-macOS.md` 中的 macOS 专属技术内容整理而来，并对照当前 v4.3 源码（`macos_resign.sh`、`wb_patcher/platform_probe.py`、`wb_patcher/backup_restore.py`、`wb_patcher/runtime.py`）做了逐项分析与口径校正。主说明见 [`../README.md`](../README.md)，原独立 macOS 文档仍保留为 [`../README-macOS.md`](../README-macOS.md)。
+> 本文档由原独立 macOS 适配文档 `README-macOS.md` 中的专属技术内容整理而来（该文档已删除，主要内容融合至 [`../README.md`](../README.md)，多余内容经分析补充归档于本文档），并对照当前 v4.3 源码（`macos_resign.sh`、`wb_patcher/platform_probe.py`、`wb_patcher/backup_restore.py`、`wb_patcher/runtime.py`）做了逐项分析与口径校正。
 
 ---
 
@@ -89,7 +89,7 @@ com.apple.security.cs.allow-dyld-environment-variables
 
 ### 回归测试口径校正
 
-原 `README-macOS.md` 给出的隔离沙箱回归测试命令为 `python3 tests/test_v35.py`（覆盖六轨矩阵、双版本隔离、自定义路径识别、版本化备份、R5 多轮防退化、macOS 重签与 `.command` 探活）。该测试脚本属于**上游发行流程所带的测试套件**，当前二次开发仓库磁盘上并未附带 `tests/` 目录；如需执行回归，请从上游仓库 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 获取对应版本源码，或直接使用本仓库的一键脚本与 `--verify --verbose` 做本机验收。
+原独立 macOS 文档给出的隔离沙箱回归测试命令为 `python3 tests/test_v35.py`（覆盖六轨矩阵、双版本隔离、自定义路径识别、版本化备份、R5 多轮防退化、macOS 重签与 `.command` 探活）。该测试脚本属于**上游发行流程所带的测试套件**，当前二次开发仓库磁盘上并未附带 `tests/` 目录；如需执行回归，请从上游仓库 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 获取对应版本源码，或直接使用本仓库的一键脚本与 `--verify --verbose` 做本机验收。
 
 ### 本机实测输出（原文档记录）
 
