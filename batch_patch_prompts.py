@@ -50,6 +50,8 @@ from wb_patcher.platform_probe import (
     _version_sort_key,
     auto_detect_templates_dir,
     codebuddy_cli_product_paths,
+    codebuddy_ide_product_json_paths,
+    codebuddy_ide_runtime_config_paths,
     codebuddy_rule_path,
     collect_scoped_user_dirs,
     detect_running_clients,
@@ -121,6 +123,7 @@ from wb_patcher.patch_engine import (
     _read_buffer_content_quiet,
     append_global_rule,
     apply_codebuddy,
+    apply_codebuddy_ide,
     auto_sync_all_tags,
     extract_canonical_block,
     get_user_prompt,
@@ -229,6 +232,8 @@ for _fn in (
     get_workbuddy_user_dirs,
     get_codebuddy_config_dirs,
     codebuddy_cli_product_paths,
+    codebuddy_ide_product_json_paths,
+    codebuddy_ide_runtime_config_paths,
     get_installation_label,
     save_templates_dirs,
     find_all_templates_dirs,
@@ -236,6 +241,7 @@ for _fn in (
     sync_soul_files,
     restore_soul_files,
     apply_codebuddy,
+    apply_codebuddy_ide,
     restore_codebuddy,
     run_verify,
 ):
@@ -265,7 +271,7 @@ def main():
     parser.add_argument("--scan", action="store_true", help="扫描模式：扫描所有模板中的 XML 标签分布")
     parser.add_argument("--templates-dir", type=str, default=None, help="手动指定 WorkBuddy templates 目录路径")
     parser.add_argument("--target", type=str, choices=("workbuddy", "codebuddy", "all"), default="all",
-                        help="目标范围：workbuddy=仅 WorkBuddy 原九轨；codebuddy=仅 CodeBuddy R10-R12；all=全部（默认）")
+                        help="目标范围：workbuddy=仅 WorkBuddy 原九轨；codebuddy=仅 CodeBuddy R10-R13；all=全部（默认）")
     parser.add_argument("--verify", action="store_true", help="只校验不修改：输出覆盖矩阵与版本指纹（0=全绿 1=有缺口）")
     parser.add_argument("--dry-run", action="store_true", help="预演模式：完整走流程但不写盘")
     parser.add_argument("--require-closed", action="store_true", help="要求先退出 WorkBuddy 客户端，否则退出码 2")
@@ -325,12 +331,12 @@ def main():
             print("\n[❌ 致命错误] 未能定位到任何 WorkBuddy templates 目录！")
             sys.exit(1)
         print("=" * 78)
-        print(f"  WorkBuddy Prompt Patcher {PATCHER_VERSION} - 九轨(+R7/R8/R9) + CodeBuddy R10-R12 校验 (Verify Mode)")
+        print(f"  WorkBuddy Prompt Patcher {PATCHER_VERSION} - 九轨(+R7/R8/R9) + CodeBuddy R10-R13 校验 (Verify Mode)")
         print(f"  目标范围: {args.target}")
         print("=" * 78)
         verify_skip = set()
         if args.target == "workbuddy":
-            verify_skip = {"R10", "R11", "R12"}
+            verify_skip = {"R10", "R11", "R12", "R13"}
         elif args.target == "codebuddy":
             verify_skip = {"R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"}
         all_ok = True
@@ -383,7 +389,7 @@ def main():
             else:
                 print(" -> [!] 未检测到匹配目标版本的用户配置目录，跳过 SOUL/Hooks 还原。")
         if args.target in ("all", "codebuddy"):
-            print("\n>>> 正在还原 CodeBuddy CLI 主模板 (R10) 与用户级规则/Hooks (R11/R12)...")
+            print("\n>>> 正在还原 CodeBuddy CLI 主模板 (R10)、用户级规则/Hooks (R11/R12) 与 IDE 插件提示词 (R13)...")
             if not restore_codebuddy(target_dirs, config_dirs=cb_cfg_dirs):
                 overall_success = False
             if args.target == "codebuddy":
@@ -410,6 +416,9 @@ def main():
                     leftovers.append(str(rp))
             if args.restore and cb_cfg_dirs:
                 leftovers.extend(has_runtime_hook_leftovers(cb_cfg_dirs))
+            for ide_fp in list(codebuddy_ide_product_json_paths()) + list(codebuddy_ide_runtime_config_paths()):
+                if _is_text_patched(_read_text(ide_fp)) or "<!-- WB-PATCHER:CODEBUDDY-PROMPT:BEGIN -->" in _read_text(ide_fp):
+                    leftovers.append(str(ide_fp))
         else:
             leftovers = verify_restore_clean(
                 target_dirs,
@@ -456,7 +465,7 @@ def main():
         print()
         sync_soul = not args.templates_only
         overall_success = True
-        print(f"[🎯 目标范围] {args.target}（workbuddy=原九轨 / codebuddy=R10-R12 / all=全部）")
+        print(f"[🎯 目标范围] {args.target}（workbuddy=原九轨 / codebuddy=R10-R13 / all=全部）")
         scoped_wb = collect_scoped_user_dirs(target_dirs) if sync_soul else []
         cb_cfg_dirs = get_codebuddy_config_dirs() if args.target in ("all", "codebuddy") else []
         for tdir in target_dirs:
@@ -493,6 +502,10 @@ def main():
                     overall_success = False
             else:
                 print(" -> [!] 未检测到 CodeBuddy 用户配置目录 (~/.codebuddy)，跳过 R11/R12。")
+        if sync_soul and args.target in ("all", "codebuddy"):
+            print("\n>>> 正在同步 CodeBuddy IDE 插件提示词配置 (R13)...")
+            if not apply_codebuddy_ide(quiet=True):
+                overall_success = False
         if sys.platform == "darwin" and not DRY_RUN:
             print("\n>>> macOS: 正在重签名应用包 (修改 .app 内文件后必须，否则无法启动)...")
             for tdir in target_dirs:
@@ -504,9 +517,9 @@ def main():
                 print(f"    [{'OK' if ok else '!!'}] {app if ok else f'重签名失败: {msg}'}")
                 if not ok:
                     overall_success = False
-        skip_rails = set() if sync_soul else {"R6", "R7", "R9", "R11", "R12"}
+        skip_rails = set() if sync_soul else {"R6", "R7", "R9", "R11", "R12", "R13"}
         if args.target == "workbuddy":
-            skip_rails |= {"R10", "R11", "R12"}
+            skip_rails |= {"R10", "R11", "R12", "R13"}
         elif args.target == "codebuddy":
             skip_rails |= {"R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"}
         V35_REPORT.clear()
