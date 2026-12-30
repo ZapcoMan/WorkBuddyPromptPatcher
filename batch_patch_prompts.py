@@ -48,10 +48,13 @@ from wb_patcher.platform_probe import (
     _safe_iterdir,
     _version_sort_key,
     auto_detect_templates_dir,
+    codebuddy_cli_product_paths,
+    codebuddy_rule_path,
     collect_scoped_user_dirs,
     detect_running_clients,
     find_all_templates_dirs,
     get_all_template_files,
+    get_codebuddy_config_dirs,
     get_installation_label,
     get_latest_session_start,
     get_macos_app_bundle,
@@ -77,6 +80,8 @@ from wb_patcher.platform_probe import (
     welcomemode_prompt_files,
 )
 from wb_patcher.backup_restore import (
+    CODEBUDDY_MARKER_BEGIN,
+    CODEBUDDY_MARKER_END,
     CORE_ANCHORS,
     IDENTITY_MARKER_BEGIN,
     IDENTITY_MARKER_END,
@@ -105,6 +110,7 @@ from wb_patcher.backup_restore import (
     get_welcomemode_backup_dir,
     resign_macos_app,
     restore_backup,
+    restore_codebuddy,
     restore_reminders,
     restore_soul_files,
 )
@@ -113,11 +119,14 @@ from wb_patcher.patch_engine import (
     _get_expected_policy_markers,
     _read_buffer_content_quiet,
     append_global_rule,
+    apply_codebuddy,
     auto_sync_all_tags,
     extract_canonical_block,
     get_user_prompt,
     inject_fallback_blocks,
     inject_incremental,
+    is_codebuddy_prompt_patched,
+    is_codebuddy_rule_patched,
     is_patched_content_policy,
     is_patched_memory_guard,
     is_patched_soul,
@@ -217,12 +226,16 @@ for _fn in (
     resolve_app_version,
     user_dirs_for_installation,
     get_workbuddy_user_dirs,
+    get_codebuddy_config_dirs,
+    codebuddy_cli_product_paths,
     get_installation_label,
     save_templates_dirs,
     find_all_templates_dirs,
     detect_running_clients,
     sync_soul_files,
     restore_soul_files,
+    apply_codebuddy,
+    restore_codebuddy,
     run_verify,
 ):
     setattr(_fn, "__wb_facade_wrapper__", False)
@@ -250,6 +263,8 @@ def main():
                         help="仅还原神格：仅将 ~/.workbuddy/SOUL.md、IDENTITY.md 与 MEMORY.md 还原")
     parser.add_argument("--scan", action="store_true", help="扫描模式：扫描所有模板中的 XML 标签分布")
     parser.add_argument("--templates-dir", type=str, default=None, help="手动指定 WorkBuddy templates 目录路径")
+    parser.add_argument("--target", type=str, choices=("workbuddy", "codebuddy", "all"), default="all",
+                        help="目标范围：workbuddy=仅 WorkBuddy 原九轨；codebuddy=仅 CodeBuddy R10-R12；all=全部（默认）")
     parser.add_argument("--verify", action="store_true", help="只校验不修改：输出覆盖矩阵与版本指纹（0=全绿 1=有缺口）")
     parser.add_argument("--dry-run", action="store_true", help="预演模式：完整走流程但不写盘")
     parser.add_argument("--require-closed", action="store_true", help="要求先退出 WorkBuddy 客户端，否则退出码 2")
@@ -309,8 +324,14 @@ def main():
             print("\n[❌ 致命错误] 未能定位到任何 WorkBuddy templates 目录！")
             sys.exit(1)
         print("=" * 78)
-        print(f"  WorkBuddy Prompt Patcher {PATCHER_VERSION} - 六轨(+R7)生效性校验 (Verify Mode)")
+        print(f"  WorkBuddy Prompt Patcher {PATCHER_VERSION} - 九轨(+R7/R8/R9) + CodeBuddy R10-R12 校验 (Verify Mode)")
+        print(f"  目标范围: {args.target}")
         print("=" * 78)
+        verify_skip = set()
+        if args.target == "workbuddy":
+            verify_skip = {"R10", "R11", "R12"}
+        elif args.target == "codebuddy":
+            verify_skip = {"R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"}
         all_ok = True
         V35_REPORT.clear()
         target_results = []
@@ -319,7 +340,7 @@ def main():
             print(f"\n>>> [{lbl}] {tdir}")
             d_start = len(V35_REPORT)
             fp = collect_fingerprint(tdir)
-            rails = verify_matrix(tdir)
+            rails = verify_matrix(tdir, skip_rails=verify_skip or None)
             bad = print_matrix(rails, fp, verbose=VERBOSE_OUTPUT)
             all_ok = all_ok and (len(bad) == 0)
             target_results.append((tdir, lbl, fp, [dict(r) for r in rails], list(V35_REPORT[d_start:])))
@@ -340,15 +361,19 @@ def main():
             print(f"  {i}. [{get_installation_label(tdir)}] {tdir}")
         print()
         overall_success = True
+        cb_cfg_dirs = get_codebuddy_config_dirs() if args.target in ("all", "codebuddy") else []
         scoped_wb = collect_scoped_user_dirs(target_dirs) if args.restore else None
-        for tdir in target_dirs:
-            print(f"\n>>> 正在还原 [{get_installation_label(tdir)}] 官方原版模板...")
-            restore_memory_system_gate(tdir, wb_dirs=scoped_wb if args.restore else [])
-            if not restore_backup(tdir, non_interactive=True, restore_soul=False):
-                overall_success = False
-            if not restore_install_manifest(tdir):
-                overall_success = False
-        if args.restore:
+        if args.target != "codebuddy":
+            for tdir in target_dirs:
+                print(f"\n>>> 正在还原 [{get_installation_label(tdir)}] 官方原版模板...")
+                restore_memory_system_gate(tdir, wb_dirs=scoped_wb if args.restore else [])
+                if not restore_backup(tdir, non_interactive=True, restore_soul=False):
+                    overall_success = False
+                if not restore_install_manifest(tdir):
+                    overall_success = False
+        else:
+            print("\n>>> [--target codebuddy] 跳过 WorkBuddy 模板还原。")
+        if args.restore and args.target != "codebuddy":
             print("\n>>> 正在还原对应版本用户全局神格、R7 记忆与 R9 原生 Hooks 配置...")
             if scoped_wb:
                 restore_soul_files(non_interactive=True, wb_dirs=scoped_wb)
@@ -356,7 +381,19 @@ def main():
                     overall_success = False
             else:
                 print(" -> [!] 未检测到匹配目标版本的用户配置目录，跳过 SOUL/Hooks 还原。")
-        leftovers = verify_restore_clean(target_dirs, wb_dirs=scoped_wb)
+        if args.target in ("all", "codebuddy"):
+            print("\n>>> 正在还原 CodeBuddy CLI 主模板 (R10) 与用户级规则/Hooks (R11/R12)...")
+            if not restore_codebuddy(target_dirs, config_dirs=cb_cfg_dirs):
+                overall_success = False
+            if args.restore and cb_cfg_dirs:
+                if not restore_runtime_hooks(cb_cfg_dirs):
+                    overall_success = False
+            elif not args.restore:
+                print(" -> [--] 仅还原模板模式：保留 CodeBuddy 用户规则与 Hooks（如需一并还原请使用 --restore）。")
+        leftovers = verify_restore_clean(
+            target_dirs,
+            wb_dirs=(scoped_wb if args.target != "codebuddy" else (cb_cfg_dirs if args.restore else None)),
+        )
         if leftovers:
             print(f"\n[❌ 残留告警] 还原后仍有 {len(leftovers)} 个文件包含补丁标记：")
             for lf in leftovers[:10]:
@@ -395,17 +432,28 @@ def main():
         print()
         sync_soul = not args.templates_only
         overall_success = True
+        print(f"[🎯 目标范围] {args.target}（workbuddy=原九轨 / codebuddy=R10-R12 / all=全部）")
         scoped_wb = collect_scoped_user_dirs(target_dirs) if sync_soul else []
+        cb_cfg_dirs = get_codebuddy_config_dirs() if args.target in ("all", "codebuddy") else []
         for tdir in target_dirs:
-            print(f"\n>>> 正在为 [{get_installation_label(tdir)}] 批量注入 God Mode 规则...")
-            if not auto_sync_all_tags(tdir, non_interactive=True, sync_soul=False, verify=False):
-                overall_success = False
-            tdir_wb = user_dirs_for_installation(tdir) if sync_soul else []
-            patch_memory_system_gate(tdir, wb_dirs=tdir_wb)
-            mf_res = sync_install_manifest(tdir)
-            if mf_res.get("error"):
-                overall_success = False
-        if sync_soul:
+            if args.target != "codebuddy":
+                print(f"\n>>> 正在为 [{get_installation_label(tdir)}] 批量注入 God Mode 规则...")
+                if not auto_sync_all_tags(tdir, non_interactive=True, sync_soul=False, verify=False):
+                    overall_success = False
+                tdir_wb = user_dirs_for_installation(tdir) if sync_soul else []
+                patch_memory_system_gate(tdir, wb_dirs=tdir_wb)
+                mf_res = sync_install_manifest(tdir)
+                if mf_res.get("error"):
+                    overall_success = False
+            if args.target in ("all", "codebuddy"):
+                print(f"\n>>> 正在为 [{get_installation_label(tdir)}] 注入 CodeBuddy CLI 主模板 (R10)...")
+                if not apply_codebuddy(tdir, config_dirs=cb_cfg_dirs, sync_user=False):
+                    overall_success = False
+                # R10 改写 product.json 后重新同步 install-manifest 摘要
+                mf_res_cb = sync_install_manifest(tdir)
+                if mf_res_cb.get("error"):
+                    overall_success = False
+        if sync_soul and args.target != "codebuddy":
             print("\n>>> 正在无损增量同步神格契约、R7 记忆兜底与 R9 原生 CLI Hooks 到个人/企业配置目录...")
             if scoped_wb:
                 if not sync_soul_files(non_interactive=True, wb_dirs=scoped_wb):
@@ -414,6 +462,13 @@ def main():
                     overall_success = False
             else:
                 print(" -> [!] 未检测到匹配目标版本的用户配置目录，跳过 SOUL/Hooks 同步（先启动登录客户端后再重跑）。")
+        if sync_soul and args.target in ("all", "codebuddy"):
+            print("\n>>> 正在同步 CodeBuddy 用户级规则与原生 CLI Hooks (R11/R12)...")
+            if cb_cfg_dirs:
+                if not apply_codebuddy(target_dirs[0] if target_dirs else None, config_dirs=cb_cfg_dirs, sync_user=True, quiet=True):
+                    overall_success = False
+            else:
+                print(" -> [!] 未检测到 CodeBuddy 用户配置目录 (~/.codebuddy)，跳过 R11/R12。")
         if sys.platform == "darwin" and not DRY_RUN:
             print("\n>>> macOS: 正在重签名应用包 (修改 .app 内文件后必须，否则无法启动)...")
             for tdir in target_dirs:
@@ -425,7 +480,11 @@ def main():
                 print(f"    [{'OK' if ok else '!!'}] {app if ok else f'重签名失败: {msg}'}")
                 if not ok:
                     overall_success = False
-        skip_rails = set() if sync_soul else {"R6", "R7", "R9"}
+        skip_rails = set() if sync_soul else {"R6", "R7", "R9", "R11", "R12"}
+        if args.target == "workbuddy":
+            skip_rails |= {"R10", "R11", "R12"}
+        elif args.target == "codebuddy":
+            skip_rails |= {"R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"}
         V35_REPORT.clear()
         target_results = []
         for tdir in target_dirs:
