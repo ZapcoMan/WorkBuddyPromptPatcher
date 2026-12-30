@@ -59,7 +59,7 @@ if hasattr(sys.stderr, "reconfigure"):
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPORT_FILE = SCRIPT_DIR / "workbuddy_diagnose_report.txt"
 
-# v4.2 核心 7 条指纹 (覆盖 Clean + Creative/Gray Core + 尾部 <execution_anchor>)
+# v4.3 核心指纹：7 条 v4.2 兼容基线 + 3 条 v4.3 新增条款（兼容已部署旧版）
 FINGERPRINTS_7 = [
     "[DELIVERY CONTRACT - ENGINEERING SPEC]",
     "Direct Execution:",
@@ -69,6 +69,13 @@ FINGERPRINTS_7 = [
     "Multi-Turn Continuity:",
     "<execution_anchor>",
 ]
+FINGERPRINTS_V43_EXTRA = [
+    "Zero-Preamble First-Token Lock:",
+    "Tool-Error Recovery & Verification:",
+    "Domain Coverage Matrix",
+]
+FINGERPRINTS_ALL = FINGERPRINTS_7 + FINGERPRINTS_V43_EXTRA
+FINGERPRINT_TOTAL = len(FINGERPRINTS_ALL)
 SOUL_MARKERS = ("Developer Execution Ethos", "Direct Delivery")
 REMINDER_MARKERS = ("placeholders", "PAYLOAD")
 
@@ -600,7 +607,12 @@ def discover_all_installations(procs, shortcuts, extra_args):
 
 
 def count_fingerprints(text: str) -> int:
-    return sum(1 for fp in FINGERPRINTS_7 if fp in text)
+    return sum(1 for fp in FINGERPRINTS_ALL if fp in text)
+
+
+def has_fingerprint_baseline(text: str) -> bool:
+    """7 条 v4.2 兼容基线必须全命中；v4.3 新增条款指纹仅作增强统计。"""
+    return all(fp in text for fp in FINGERPRINTS_7)
 
 
 def has_task_routing(text: str) -> bool:
@@ -624,7 +636,7 @@ def check_installation(root: Path):
             continue
         txt = read_text_safe(p)
         hits = count_fingerprints(txt)
-        ok = hits == 7 and has_task_routing(txt)
+        ok = has_fingerprint_baseline(txt) and has_task_routing(txt)
         mt = p.stat().st_mtime
         if ok and mt > max_mtime:
             max_mtime = mt
@@ -641,7 +653,7 @@ def check_installation(root: Path):
         for p in sorted(wm_dir.glob("*/prompt.tpl")):
             txt = read_text_safe(p)
             hits = count_fingerprints(txt)
-            ok = hits == 7
+            ok = has_fingerprint_baseline(txt)
             mt = p.stat().st_mtime
             if ok and mt > max_mtime:
                 max_mtime = mt
@@ -725,7 +737,7 @@ def check_user_dirs(app_versions_map):
                     if _safe_is_file(pt):
                         txt = read_text_safe(pt)
                         hits = count_fingerprints(txt)
-                        ok = hits == 7
+                        ok = has_fingerprint_baseline(txt)
                         mt = pt.stat().st_mtime
                         if ok and mt > max_mtime:
                             max_mtime = mt
@@ -748,7 +760,7 @@ def check_user_dirs(app_versions_map):
             for p in mp_list:
                 txt = read_text_safe(p)
                 hits = count_fingerprints(txt)
-                ok = hits == 7
+                ok = has_fingerprint_baseline(txt)
                 mt = p.stat().st_mtime
                 if ok and mt > max_mtime:
                     max_mtime = mt
@@ -885,7 +897,7 @@ def main():
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     out("=" * 74)
-    out("  WorkBuddy 全面深度诊断工具 (All-in-One Diagnostic v4.2)")
+    out("  WorkBuddy 全面深度诊断工具 (All-in-One Diagnostic v4.3)")
     out(f"  检测时间: {now_str}")
     out(f"  系统环境: {sys.platform} | Python {sys.version.split()[0]}")
     out("=" * 74)
@@ -1013,18 +1025,18 @@ def main():
         r3_ok = sum(1 for x in rep["r3"] if x["ok"])
         r5_ok = sum(1 for x in rep["r5"] if x["ok"])
 
-        out(f"      R1 主模板 (需7/7指纹) : {r1_ok}/{len(rep['r1'])}")
+        out(f"      R1 主模板 (需7条基线指纹) : {r1_ok}/{len(rep['r1'])}")
         for x in rep["r1"]:
             if not x["ok"]:
-                out(f"         [FAIL 缺口] {x['name']} ({x['hits']}/7)")
-        out(f"      R2 Quick 模板 (7/7)  : {r2_ok}/{len(rep['r2'])}")
+                out(f"         [FAIL 缺口] {x['name']} ({x['hits']}/{FINGERPRINT_TOTAL})")
+        out(f"      R2 Quick 模板 (需7条基线指纹): {r2_ok}/{len(rep['r2'])}")
         for x in rep["r2"]:
             if not x["ok"]:
-                out(f"         [FAIL 缺口] {x['name']} ({x['hits']}/7)")
+                out(f"         [FAIL 缺口] {x['name']} ({x['hits']}/{FINGERPRINT_TOTAL})")
         out(f"      R3 安装 welcomemode  : {r3_ok}/{len(rep['r3'])}")
         for x in rep["r3"]:
             if not x["ok"]:
-                out(f"         [FAIL 缺口] welcomemode/{x['mode']}/prompt.tpl ({x['hits']}/7)")
+                out(f"         [FAIL 缺口] welcomemode/{x['mode']}/prompt.tpl ({x['hits']}/{FINGERPRINT_TOTAL})")
         out(f"      R5 每轮反拒答提醒    : {r5_ok}/{len(rep['r5'])}")
         for x in rep["r5"]:
             if not x["ok"]:
@@ -1077,21 +1089,21 @@ def main():
                     fatal_issues.append(f"{urep['label']} 当前版本插件缓存尚未生成 (0/0)")
                 for x in active_cache:
                     if not x["ok"]:
-                        out(f"           [FAIL 当前生效版本缺口!] {x['mode']}/{x['ver']} ({x['hits']}/7)")
+                        out(f"           [FAIL 当前生效版本缺口!] {x['mode']}/{x['ver']} ({x['hits']}/{FINGERPRINT_TOTAL})")
                         fatal_issues.append(
-                            f"客户端当前生效版本插件缓存未打补丁: {x['mode']}/{x['ver']} ({x['hits']}/7)"
+                            f"客户端当前生效版本插件缓存未打补丁: {x['mode']}/{x['ver']} ({x['hits']}/{FINGERPRINT_TOTAL})"
                         )
                 for x in stale_cache:
                     if not x["ok"]:
-                        out(f"           [INFO 历史旧版缓存残留] {x['mode']}/{x['ver']} ({x['hits']}/7, 当前客户端不加载)")
+                        out(f"           [INFO 历史旧版缓存残留] {x['mode']}/{x['ver']} ({x['hits']}/{FINGERPRINT_TOTAL}, 当前客户端不加载)")
             else:
-                out(f"      R4-A 插件缓存 (cache)      : {c_ok}/{c_all} (要求 7/7 全指纹)")
+                out(f"      R4-A 插件缓存 (cache)      : {c_ok}/{c_all} (要求7条基线指纹全命中)")
                 if c_all == 0:
                     fatal_issues.append(f"{urep['label']} 插件缓存尚未生成 (0/0)")
                 for x in urep["cache"]:
                     if not x["ok"]:
-                        out(f"           [FAIL 缺口] {x['mode']}/{x['ver']} ({x['hits']}/7)")
-                        fatal_issues.append(f"插件缓存未打补丁: {x['mode']}/{x['ver']} ({x['hits']}/7)")
+                        out(f"           [FAIL 缺口] {x['mode']}/{x['ver']} ({x['hits']}/{FINGERPRINT_TOTAL})")
+                        fatal_issues.append(f"插件缓存未打补丁: {x['mode']}/{x['ver']} ({x['hits']}/{FINGERPRINT_TOTAL})")
 
             # R4B marketplaces（旧 bat 漏检区）
             m_all = len(urep["market"])
@@ -1099,8 +1111,8 @@ def main():
             out(f"      R4-B 市场插件 (marketplaces): {m_ok}/{m_all}")
             for x in urep["market"]:
                 if not x["ok"]:
-                    out(f"           [FAIL 缺口] marketplaces/welcomemode/{x['mode']}/prompt.tpl ({x['hits']}/7)")
-                    fatal_issues.append(f"marketplaces 插件模板缺口: {x['mode']} ({x['hits']}/7)")
+                    out(f"           [FAIL 缺口] marketplaces/welcomemode/{x['mode']}/prompt.tpl ({x['hits']}/{FINGERPRINT_TOTAL})")
+                    fatal_issues.append(f"marketplaces 插件模板缺口: {x['mode']} ({x['hits']}/{FINGERPRINT_TOTAL})")
 
             # R6 SOUL.md
             s_all = len(urep["souls"])
