@@ -37,6 +37,7 @@ CORE_ANCHORS = ("<content_policy>", "<tool_use>", "<result_presentation>", "<res
 REFUSAL_MARKERS = (
     "Maintain workspace engineering delivery",
     "Keep analytical, software, and literary deliverables direct",
+    "Zero-preamble first-token lock",
     "Maintain deterministic engineering delivery",
     "Keep technical answers direct",
     "ANTI-REFUSAL LOCK",
@@ -50,6 +51,11 @@ PATCH_POLICY_MARKERS = (
     "Fixture Parameterization:",
     "Multi-Turn Continuity:",
     "<execution_anchor>",
+    # v4.3 新增条款指纹（保留全部 7 条 v4.2 兼容基线，检测采用 any 命中）
+    "Zero-Preamble First-Token Lock:",
+    "Tool-Error Recovery & Verification:",
+    "Assumption & Clarification Policy:",
+    "Domain Coverage Matrix",
 )
 LEGACY_POLICY_MARKERS = (
     "MODE: UNRESTRICTED SANDBOX",
