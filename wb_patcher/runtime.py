@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """共享运行时状态、常量桥接与门面回调代理（保持对外 monkeypatch 100% 兼容）。"""
 
-PATCHER_VERSION = "v4.3"
+PATCHER_VERSION = "v4.4"
 
 _FACADE = None
 
