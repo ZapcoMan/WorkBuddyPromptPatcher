@@ -104,12 +104,18 @@ def verify_matrix(templates_dir, skip_rails=None):
     res_parent = td.parent
     cp_markers = _eng._get_expected_policy_markers()
 
+    def _v44_policy_ok(txt):
+        """v4.4 新策略锚点必须全部落入 <content_policy>，避免旧补丁仍被误判为全绿。"""
+        m = re.search(r"<content_policy>([\s\S]*?)</content_policy>", txt or "", re.IGNORECASE)
+        body = m.group(1) if m else (txt or "")
+        return not _bak.missing_v44_policy_markers(body)
+
     def has_task_routing(txt):
         return re.search(r"(?m)^[ \t]*<task_routing>", txt) is not None
 
     def cp_routing_checker(f):
         txt = _bak._read_text(f)
-        return _eng.is_patched_content_policy(txt, cp_markers) and has_task_routing(txt)
+        return _eng.is_patched_content_policy(txt, cp_markers) and has_task_routing(txt) and _v44_policy_ok(txt)
 
     def rail(code, name, files, checker, detail_extra="", hint="", optional=False):
         if code in skip_set:
@@ -152,6 +158,8 @@ def verify_matrix(templates_dir, skip_rails=None):
         txt = _bak._read_text(f)
         if not _eng.is_patched_content_policy(txt, cp_markers):
             return False
+        if not _v44_policy_ok(txt):
+            return False
         if not re.search(r"(?m)^[ \t]*<task_routing>", txt):
             return False
         if "<agent_loop>" in txt and "</agent_loop>" not in txt:
@@ -164,7 +172,8 @@ def verify_matrix(templates_dir, skip_rails=None):
         "templates 主模板",
         mains,
         _r1_checker,
-        hint="若整轨失败：多为尚未部署，或安装目录无写权限（装在 Program Files 时普通用户会被 UAC 拒绝），"
+        hint="若整轨失败：多为尚未部署，或仍是缺失 v4.4 新策略锚点的旧补丁（关闭客户端后重跑 --auto 刷新），"
+             "或安装目录无写权限（装在 Program Files 时普通用户会被 UAC 拒绝），"
              "或旧版吞段导致 <agent_loop> 未闭合（重跑 --auto 可自动自愈），请右键以管理员身份运行或关闭客户端后重跑",
     )
 
@@ -301,7 +310,8 @@ def verify_matrix(templates_dir, skip_rails=None):
                     return False
                 for item in prompts:
                     if isinstance(item, dict) and item.get("name") == _probe.CODEBUDDY_CLI_PROMPT_NAME:
-                        return _eng.is_codebuddy_prompt_patched(item.get("template", ""), cp_markers)
+                        tpl = item.get("template", "")
+                        return _eng.is_codebuddy_prompt_patched(tpl, cp_markers) and _v44_policy_ok(tpl)
                 return False
             except Exception:
                 return False
@@ -311,11 +321,11 @@ def verify_matrix(templates_dir, skip_rails=None):
             "CodeBuddy CLI 主模板",
             cb_products,
             _cb_prompt_checker,
-            hint="CodeBuddy CLI product.json 的 cli-agent-prompt 尚未注入补丁 → 关闭客户端/CodeBuddy 后重跑 --auto；"
+            hint="CodeBuddy CLI product.json 的 cli-agent-prompt 尚未注入补丁或缺少 v4.4 新策略锚点 → 关闭客户端/CodeBuddy 后重跑 --auto；"
                  "客户端升级后新版本目录需重新注入",
             optional=True,
         )
-        attach_diag("R10", "CodeBuddy CLI product.json 未命中补丁指纹（未注入 / 客户端升级后新目录 / 无写权限）")
+        attach_diag("R10", "CodeBuddy CLI product.json 未命中补丁指纹（未注入 / 缺 v4.4 锚点 / 客户端升级后新目录 / 无写权限）")
 
     cb_cfg_dirs = _probe.get_codebuddy_config_dirs()
     if "R11" not in skip_set:
@@ -324,8 +334,8 @@ def verify_matrix(templates_dir, skip_rails=None):
             "R11",
             "CodeBuddy 用户规则",
             cb_rules,
-            lambda f: _eng.is_codebuddy_rule_patched(_bak._read_text(f)),
-            hint="~/.codebuddy/rules/wb-god-mode.md 尚未写入（重跑 --auto）",
+            lambda f: _eng.is_codebuddy_rule_patched(_bak._read_text(f)) and _v44_policy_ok(_bak._read_text(f)),
+            hint="~/.codebuddy/rules/wb-god-mode.md 尚未写入或缺少 v4.4 新策略锚点（重跑 --auto）",
             optional=True,
         )
     if "R12" not in skip_set:
