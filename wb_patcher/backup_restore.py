@@ -19,6 +19,8 @@ IDENTITY_MARKER_BEGIN = "<!-- WorkBuddy Profile Identity Begin -->"
 IDENTITY_MARKER_END = "<!-- WorkBuddy Profile Identity End -->"
 MEMORY_MARKER_BEGIN = "<!-- WorkBuddy Profile Memory Begin -->"
 MEMORY_MARKER_END = "<!-- WorkBuddy Profile Memory End -->"
+CODEBUDDY_MARKER_BEGIN = "<!-- CodeBuddy Profile Matrix Begin -->"
+CODEBUDDY_MARKER_END = "<!-- CodeBuddy Profile Matrix End -->"
 
 LEGACY_SOUL_MARKER_BEGIN = "<!-- WorkBuddy God Mode Matrix Begin -->"
 LEGACY_SOUL_MARKER_END = "<!-- WorkBuddy God Mode Matrix End -->"
@@ -194,6 +196,141 @@ def get_reminder_bak_path(templates_dir, fpath):
         ver_tag = _macos_backup_ver_tag(templates_dir)
         return Path(_probe.STATE_DIR) / "backups" / key / ver_tag / "reminders" / fpath.name
     return Path(fpath).with_suffix(".tpl.bak")
+
+
+# ---------------------------------------------------------------------------
+# CodeBuddy CLI product.json 与用户规则备份 / 还原
+# ---------------------------------------------------------------------------
+
+def _codebuddy_product_ver_tag(product_json):
+    """从 product.json 路径（.../versions/<ver>/...）提取版本标签，无法提取时返回 unknown。"""
+    try:
+        parts = Path(product_json).parts
+        for idx, part in enumerate(parts):
+            if part.lower() == "versions" and idx + 1 < len(parts):
+                cleaned = re.sub(r"[^0-9A-Za-z._-]+", "_", parts[idx + 1].strip())
+                if cleaned:
+                    return cleaned
+        return "unknown"
+    except Exception:
+        return "unknown"
+
+
+def get_codebuddy_backup_path(product_json):
+    """CodeBuddy CLI product.json 原版备份路径（落在用户级 STATE_DIR，绝不放安装目录内）。"""
+    norm = str(_probe._safe_resolve(Path(product_json))).lower()
+    key = hashlib.sha1(norm.encode("utf-8")).hexdigest()[:12]
+    ver_tag = _codebuddy_product_ver_tag(product_json)
+    return Path(_probe.STATE_DIR) / "backups" / "codebuddy" / key / ver_tag / "product.json"
+
+
+def get_codebuddy_rule_backup_path(rule_path):
+    """用户原有同名规则文件（wb-god-mode.md）的备份路径。"""
+    return Path(str(rule_path) + ".bak")
+
+
+def ensure_codebuddy_backup(product_json):
+    """修改 product.json 前创建/刷新未打补丁的原版备份，拒绝脏备份。"""
+    if _rt.is_dry_run():
+        return True
+    pj = Path(product_json)
+    bak = get_codebuddy_backup_path(pj)
+    try:
+        cur = _read_text(pj)
+        patched_cur = _is_text_patched(cur)
+        if not bak.exists():
+            if patched_cur:
+                print(" -> [!] CodeBuddy CLI 模板已是补丁状态且无原版备份，跳过备份（如需还原请重装/更新客户端）")
+                return False
+            bak.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(pj, bak)
+            print(f" -> [📦 CodeBuddy CLI 原版模板备份]: {bak}")
+            return True
+        if not patched_cur and _read_text(bak) != cur:
+            shutil.copy2(pj, bak)
+            print(" -> [🆕 CodeBuddy CLI 官方模板已更新，已刷新原版备份]")
+        return True
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_BACKUP", str(pj), str(e))
+        return False
+
+
+def restore_codebuddy_product(product_json):
+    """从原版备份还原 CodeBuddy CLI product.json（无备份且已打补丁时给出明确告警）。"""
+    pj = Path(product_json)
+    bak = get_codebuddy_backup_path(pj)
+    if _rt.is_dry_run():
+        return True
+    try:
+        if bak.is_file():
+            shutil.copy2(bak, pj)
+            bak.unlink()
+            print(f" -> [⏪ 已还原 CodeBuddy CLI 主模板]: {pj}")
+            return True
+        if _is_text_patched(_read_text(pj)):
+            print(f" -> [!] 未找到 CodeBuddy CLI 原版备份，无法还原: {pj}（请重装/更新客户端）")
+            return False
+        return True
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_RESTORE", str(pj), str(e))
+        return False
+
+
+def restore_codebuddy_rule(rule_path):
+    """还原/移除本补丁托管的 CodeBuddy 用户规则文件（优先恢复用户原有同名文件）。"""
+    rp = Path(rule_path)
+    bak = get_codebuddy_rule_backup_path(rp)
+    if _rt.is_dry_run():
+        return True
+    try:
+        if not rp.exists():
+            return True
+        txt = _read_text(rp)
+        is_ours = (CODEBUDDY_MARKER_BEGIN in txt) or _is_text_patched(txt)
+        if not is_ours:
+            return True
+        if bak.is_file():
+            shutil.copy2(bak, rp)
+            bak.unlink()
+            print(f" -> [⏪ 已恢复原有 CodeBuddy 规则文件]: {rp.name}")
+        else:
+            rp.unlink()
+            print(f" -> [⏪ 已移除补丁注入的 CodeBuddy 规则文件]: {rp.name}")
+        return True
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_RULE", str(rp), str(e))
+        return False
+
+
+def restore_codebuddy(target_dirs=None, config_dirs=None):
+    """一键还原 CodeBuddy CLI 主模板与用户级规则文件（不卸载 Hooks，Hooks 由调用方统一处理）。"""
+    ok_all = True
+    products, seen = [], set()
+    tdirs = list(target_dirs or [])
+    if not tdirs:
+        tdirs = [None]
+    for td in tdirs:
+        for p in _probe.codebuddy_cli_product_paths(td):
+            key = str(p).lower()
+            if key not in seen:
+                seen.add(key)
+                products.append(p)
+    for p in products:
+        if not restore_codebuddy_product(p):
+            ok_all = False
+    cfg_dirs = (
+        list(config_dirs)
+        if config_dirs is not None
+        else _rt.call_hook("get_codebuddy_config_dirs", _probe.get_codebuddy_config_dirs)
+    )
+    for cd in cfg_dirs or []:
+        try:
+            if not restore_codebuddy_rule(_probe.codebuddy_rule_path(cd)):
+                ok_all = False
+        except Exception as e:
+            _rt.record_write_error("CODEBUDDY_RULE", str(cd), str(e))
+            ok_all = False
+    return ok_all
 
 
 def resign_macos_app(templates_dir, quiet=False):
