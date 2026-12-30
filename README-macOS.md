@@ -1,6 +1,6 @@
-# WorkBuddy Prompt Patcher — macOS 适配版 (v4.2)
+# WorkBuddy Prompt Patcher — macOS 适配版 (v4.3)
 
-本目录是 `WorkBuddy-Prompt-Patcher` **v4.2** 的 **macOS 适配说明**（自 v3.9.1 起支持无损重签）。
+本目录是 `WorkBuddy-Prompt-Patcher` **v4.3** 的 **macOS 适配说明**（自 v3.9.1 起支持无损重签）。
 早期版本在 macOS 路径上有几处**只有在 Mac 上才会暴露**的硬伤，
 本版已逐条修掉并通过全量自动化回归测试。
 
