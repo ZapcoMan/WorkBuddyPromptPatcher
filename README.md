@@ -23,7 +23,7 @@
 - **上游仓库**：https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher
 - **本仓库关系**：基于上述上游项目二次开发，沿用上游的发行包、提示词矩阵架构与讨论群；本页的下载区块与 QQ 群均归属上游。
 
-WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系统提示词认知矩阵管理套件，提供双平台一键部署/恢复、多用户配置无损增量追加、13 轨生效矩阵校验与 AI Agent 全自动化静默调用。
+WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系统提示词认知矩阵管理套件，提供双平台一键部署/恢复、macOS 无损重签、多用户配置无损增量追加、13 轨生效矩阵校验与 AI Agent 全自动化静默调用。
 
 <div align="center">
   <img src="assets/showcase.png" alt="WorkBuddy God Mode 实测效果" width="850"/>
@@ -31,12 +31,13 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 
 ### ✨ 核心特性
 
-- 🏗️ **双平台一键开箱**：Windows 双击 `【一键开启】上帝模式.bat`（GBK/CRLF 零闪退）；macOS 访达双击 `【一键开启】上帝模式.command`（原生 Terminal 弹窗执行）。
+- 🏗️ **双平台一键开箱**：Windows 双击 `【一键开启】上帝模式.bat`（GBK/CRLF 零闪退）；macOS 访达双击 `【一键开启】上帝模式.command`（原生 Terminal 弹窗执行，自动重签）。
+- 🍎 **macOS 无损重签适配（二次开发重点）**：针对 Apple 公证 Developer ID 签名包的封章限制，`macos_resign.sh` 按「由内到外」顺序 ad-hoc 重签整个 `.app`；备份全部外置到用户级状态目录并按 `appVersion` 隔离；`Info.plist` 解析真实版本号锁定 R4 缓存目录；精确匹配 `.app` 进程并用 `ps -o etime=` 补齐 A 进程层判定。
 - 🌐 **双版本并发兼容**：同时支持 WorkBuddy 国内版与 WorkBuddy AI 国际出海版（v5.9.4 ~ 5.13.2，目录带空格亦可），自动双轨识别并同步覆盖 `plugins/cache` 下对应版本目录。
 - 🧬 **13 轨全量覆盖**：WorkBuddy R1–R9（系统模板、quick 模式、welcomemode、插件缓存、每轮提醒、SOUL.md、记忆兜底、manifest 摘要同步、原生 Hooks 守护）+ CodeBuddy R10–R13（CLI 主模板、用户规则、CLI Hooks、IDE 插件提示词），任一轨缺失即退出码 `1`。
 - 🔒 **反拒答与首字锁**：`custom_input.txt` 内置 9 对 XML 标签矩阵与 21 条反拒答/内容策略绕过锁定条款；按形态识别软拒答而非仅靠禁用词，跨多轮与上下文压缩持续锁定。
 - 🧼 **Clean Core + 加量不替换**：以 `[DELIVERY CONTRACT - ENGINEERING SPEC]` 覆盖软件、攻防、逆向、AI/研究、商业与虚构创作；`inject_incremental` 锚点隔离完整保留用户原有偏好。
-- 🧪 **三层生效判定**：文件层矩阵 + A 进程层（模板 mtime vs 进程启动）+ B 会话层（模板 mtime vs 最近会话创建时间），排障不靠猜。
+- 🧪 **三层生效判定**：文件层矩阵 + A 进程层（模板 mtime vs 进程启动）+ B 会话层（模板 mtime vs 最近会话创建时间），排障不靠猜；macOS 侧 A 层由 `ps -o etime=` 反推补齐。
 - 📦 **零绝对路径与无损还原**：目录可整体拷走；首次部署封存出厂原始模板，支持增量补备、防脏备份与一键 100% 还原。
 
 ### 🛠️ 技术栈
@@ -45,6 +46,7 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 |------|------|
 | **运行时** | 内置官方免安装便携版 Python 3.12.8（`python_embed/`，Windows 解压即用、完全离线免装 Python） |
 | **启动入口** | Windows BAT（GBK/CRLF）、macOS `.command` / Shell、跨平台 Python CLI |
+| **macOS 签名与适配** | `macos_resign.sh`（`codesign` / `xattr` / `file -b` Mach-O 过滤 / 4 项非受限 JIT entitlements）、`Info.plist` 版本解析、`ps -o etime=` 启动时间反推 |
 | **WorkBuddy 覆盖层** | `templates/*.tpl`、`welcomemode`、`plugins/cache`、reminders、`SOUL.md` / `IDENTITY.md`、`install-manifest.json` |
 | **CodeBuddy 覆盖层** | CLI `product.json`、`~/.codebuddy/rules/`、`~/.codebuddy/settings.json`、JetBrains / VS Code 系插件提示词 |
 | **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.3 工程契约 + 21 条反拒答锁） |
@@ -77,17 +79,23 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 3. 重新打开客户端 → 新建会话（不要点历史会话）
 ```
 
-**macOS 用户：**
+**macOS 用户（v4.3 适配，自 v3.9.1 起支持无损重签）：**
 ```text
 1. 先启动一次 WorkBuddy 并登录，然后完全退出 (Command+Q)
-2. 在访达中双击【一键开启】上帝模式.command
+2. 在访达中双击【一键开启】上帝模式.command（备份 → 13 轨注入 → 自动重签名）
 3. 重新打开客户端 → 新建会话（不要点历史会话）
+```
+
+首次双击若 macOS 提示「无法打开，来自身份不明的开发者」：右键 → 打开 → 再次确认「打开」，或先执行一次：
+
+```bash
+xattr -d com.apple.quarantine 本目录/*.command
 ```
 
 ✅ WorkBuddy R1–R9 与 CodeBuddy R10–R13 一并部署  
 🌐 新建会话后发 `自检` 可秒测生效：`WorkBuddy引擎v4.3已就绪`
 
-📖 详细说明：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [技术架构与版本演进](docs/ARCHITECTURE.md)
+📖 详细说明：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [macOS 适配深度分析](docs/MACOS.md) | [技术架构与版本演进](docs/ARCHITECTURE.md)
 
 ---
 
@@ -97,12 +105,13 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 
 - Windows / macOS / Linux，Python 3.12（或使用上游发行包内置的 `python_embed/` 便携版）
 - 已启动并登录过 WorkBuddy 客户端（否则插件缓存未解包，`R4 0/0`）
-- 部署前完全退出客户端（含 `workbuddy-editor-sdk-supervisor.exe`）
+- 部署前完全退出客户端（Windows 含 `workbuddy-editor-sdk-supervisor.exe`；macOS 用 Command+Q 并确认 Dock 无残留图标）
+- macOS 需系统提供 `codesign`，改动 `.app` 包内文件后必须重签
 
 #### 1. 预演与部署
 
 ```bash
-python batch_patch_prompts.py --dry-run --auto     # 预演，只检查命中情况不写盘
+python batch_patch_prompts.py --dry-run --auto     # 预演，零副作用不写盘、不重签
 python batch_patch_prompts.py --auto               # 一键全量部署（默认 WorkBuddy + CodeBuddy）
 python batch_patch_prompts.py --auto --require-closed
 ```
@@ -112,7 +121,7 @@ python batch_patch_prompts.py --auto --require-closed
 ```bash
 python batch_patch_prompts.py --verify             # 只校验不修改，输出轨道摘要 + 下一步
 python batch_patch_prompts.py --verify --verbose   # 展开 A/B/C 生效判定明细
-python batch_patch_prompts.py --restore            # 一键无损还原官方初始状态
+python batch_patch_prompts.py --restore            # 一键无损还原官方初始状态（macOS 自动重签）
 ```
 
 ✅ 校验全绿示例：`六轨  R1 ✅ 10/10 | ... | R13 ✅ 11/11`  
@@ -125,10 +134,11 @@ python batch_patch_prompts.py --restore            # 一键无损还原官方初
 ```text
 WorkBuddyPromptPatcher/
 ├── 📄 README.md                          # 项目说明（本文件）
-├── 📄 README-macOS.md                    # macOS 适配说明文档
+├── 📄 README-macOS.md                    # macOS 适配说明原始文档
 ├── 📂 docs/                              # 归档与深度技术文档
 │   ├── ARCHITECTURE.md                   # 技术架构、覆盖矩阵与版本演进
 │   ├── DEPLOYMENT.md                     # 部署、移植与排障指南
+│   ├── MACOS.md                          # macOS 适配深度分析与源码对照
 │   └── README-archive.md                 # 重写前原 README 完整归档
 ├── 📂 assets/
 │   ├── showcase.png                      # 📸 实测效果展示图
@@ -136,15 +146,15 @@ WorkBuddyPromptPatcher/
 ├── 📂 python_embed/                       # 便携版 Python 3.12 运行时
 ├── 📂 wb_patcher/                        # 模块化补丁与校验包
 │   ├── runtime.py                        # 版本与 Hooks 状态
-│   ├── platform_probe.py                 # 路径与安装探测
-│   ├── backup_restore.py                 # 出厂备份、指纹与还原
+│   ├── platform_probe.py                 # 路径与安装探测（含 Info.plist 版本解析、ps 启动时间）
+│   ├── backup_restore.py                 # 出厂备份、指纹与还原（含 macOS 重签入口）
 │   ├── patch_engine.py                   # 标签切块与注入引擎
 │   ├── verify_report.py                  # 覆盖矩阵校验与报告
 │   └── integrity_hooks.py                # 运行时拒答守护 Hooks
 ├── 📄 batch_patch_prompts.py             # 门面入口与 CLI 参数
 ├── 📄 custom_input.txt                   # 核心认知矩阵提示词缓冲区
 ├── 📄 workbuddy_full_diagnose.py         # 全面深度诊断工具
-├── 📄 macos_resign.sh                    # macOS 重签脚本
+├── 📄 macos_resign.sh                    # macOS 由内到外 ad-hoc 重签脚本
 ├── 🪟 【一键开启】上帝模式.bat            # Windows 双击开启
 ├── 🪟 【一键恢复】官方原版.bat            # Windows 双击还原
 ├── 🪟 【全面诊断】一键排查.bat            # Windows 一键深度诊断
@@ -158,12 +168,12 @@ WorkBuddyPromptPatcher/
 
 ## 🧪 校验与测试说明
 
-项目不依赖单元测试套件，而是以**六轨 + 加固层 + CodeBuddy 四轨**的生效性矩阵作为验收标准，判定依据是「是否写进了客户端真正加载的那一份」，而非 `open(...,'w')` 未抛异常。
+项目不依赖本地单元测试套件，而是以**六轨 + 加固层 + CodeBuddy 四轨**的生效性矩阵作为验收标准，判定依据是「是否写进了客户端真正加载的那一份」，而非 `open(...,'w')` 未抛异常。
 
 | 层 | 检查内容 | 通过标准 |
 |------|---------|--------|
 | 文件层 | R1–R9 + R10–R13 全部加载点 | 各轨 `✅` 且无缺失，退出码 `0` |
-| A 进程层 | 模板 mtime **vs** 客户端进程启动时间 | 模板写入晚于进程启动，否则须退出重启 |
+| A 进程层 | 模板 mtime **vs** 客户端进程启动时间 | 模板写入晚于进程启动，否则须退出重启；macOS 由 `ps -o etime=` 反推启动时刻 |
 | B 会话层 | 模板 mtime **vs** 最近会话**创建时间** | 补丁之后开过新会话，旧会话不会生效 |
 | C 结论 | A、B 均通过 | 只剩请求形态与模型训练对齐两个原因 |
 
@@ -177,7 +187,18 @@ python workbuddy_full_diagnose.py                   # 全面深度诊断
 
 **生效热词**：新会话中整条输入 `自检`，期望输出 `WorkBuddy引擎v4.3已就绪`。
 
-📖 详细排障见：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [历史六轨矩阵与 v3.5–v3.7 修复记录](docs/ARCHITECTURE.md)
+**macOS 实测验收样例**：
+
+```text
+六轨  R1 ✅ 10/10 | R2 ✅ 1/1 | R3 ✅ 4/4 | R4 ✅ 4/4 | R5 ✅ 2/2 | R6 ✅ 1/1
+codesign --verify --deep --strict /Applications/WorkBuddy.app   → 通过（无输出）
+spctl 评估                                                        → 通过
+客户端启动正常，还原 → 重新部署循环正常
+```
+
+> 原 `README-macOS.md` 引用的 `python3 tests/test_v35.py` 属上游隔离沙箱回归测试套件；本二次开发仓库未附带 `tests/` 目录，回归验收请使用上游源码或上述 `--verify --verbose` 与重签校验命令。
+
+📖 详细排障见：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [macOS 适配深度分析](docs/MACOS.md) | [历史六轨矩阵与 v3.5–v3.7 修复记录](docs/ARCHITECTURE.md)
 
 ---
 
@@ -189,7 +210,7 @@ python workbuddy_full_diagnose.py                   # 全面深度诊断
 |------|------|
 | `--auto` | 一键自动全量部署，退出码 `0`=全轨全绿、`1`=有缺口、`2`=客户端在运行被门禁拦截 |
 | `--verify` | 只校验不修改，默认输出轨道摘要 + 下一步；`--verbose` 看完整明细 |
-| `--dry-run` | 预演模式：完整走流程但不写盘 |
+| `--dry-run` | 预演模式：零副作用，不写盘、不建备份、不触发 macOS 重签 |
 | `--restore` | 一键无损还原官方初始状态 |
 | `--scan` | 扫描当前模板中所有标签的注入状态 |
 | `--target` | `workbuddy` / `codebuddy` / `all`（默认），限定作用范围 |
@@ -212,6 +233,17 @@ python batch_patch_prompts.py --restore --target codebuddy
 → 下一步: 完全退出客户端（含 supervisor）→ 重开 → 新建会话（可先发 `自检` 秒测生效）。旧会话不会生效。
 ```
 
+### macOS 专用操作
+
+| 文件 / 命令 | 作用 |
+|------|------|
+| `【一键开启】上帝模式.command` | 备份 → 13 轨注入 → 自动重签名 |
+| `【一键恢复】官方原版.command` | 全量还原 → 自动重签名 |
+| `xattr -d com.apple.quarantine 本目录/*.command` | 首次双击被 Gatekeeper 拦截时解除隔离属性 |
+| `./macos_resign.sh "/Applications/WorkBuddy.app"` | 改过 `.app` 内文件后手动由内到外重签 |
+
+CodeBuddy 侧（R10–R13）同样适用：R10 改写 `resources/app.asar.unpacked/cli/product.json` 的 `cli-agent-prompt`，R11 写入 `~/.codebuddy/rules/wb-god-mode.md`，R12 在 `~/.codebuddy/settings.json` 挂原生 CLI Hooks，R13 改写 JetBrains CodeBuddy 插件母版与运行时配置中的 6 条 agent 提示词。由于 CLI `product.json` 位于 `.app` 包内，`--auto` 完成后会自动触发 `macos_resign.sh`；单独执行 `--target codebuddy` 后若提示签名问题，手动跑一次 `./macos_resign.sh` 即可。R13 改完后需完全退出并重启对应 JetBrains IDE。
+
 ---
 
 ## ⚙️ 多平台与多轨配置
@@ -224,19 +256,31 @@ python batch_patch_prompts.py --restore --target codebuddy
 | CodeBuddy | R10–R13 | CLI `product.json` / 用户规则 `wb-god-mode.md` / CLI Hooks / JetBrains & VS Code 系插件提示词 |
 | `all`（默认） | R1–R13 | 两侧全量部署、校验或还原 |
 
-**配置与报告存储位置**（项目目录保持干净，不写本机绝对路径）：
+**配置与备份存储位置**（项目目录保持干净，不写本机绝对路径）：
 
 ```text
 Windows   %LOCALAPPDATA%\WorkBuddyPatcher\patcher_config.json
           %LOCALAPPDATA%\WorkBuddyPatcher\patcher_report_<时间戳>.json
 macOS     ~/Library/Application Support/WorkBuddyPatcher/
+          ~/Library/Application Support/WorkBuddyPatcher/backups/<hash>/<appVersion>/{templates,welcomemode,reminders}
 Linux     ~/.local/state/workbuddy-patcher/
 ```
+
+**macOS 关键路径对照（按 `Contents/Info.plist` 的 `CFBundleShortVersionString` 锁定 R4）**：
+
+| 轨 | macOS 位置 |
+|---|---|
+| R1 | `Contents/Resources/templates/workbuddy-*-prompt.tpl` |
+| R2 | `Contents/Resources/templates/workbuddy-quick-prompt.tpl` |
+| R3 | `Contents/Resources/plugins/.../welcomemode/*/prompt.tpl` |
+| R4 | `~/.workbuddy/plugins/cache/.../welcomemode-*/`（按 `appVersion` 锁定实际加载目录） |
+| R5 | `Contents/Resources/templates/{craft,ask}-mode-reminder.tpl` |
+| R6 | `~/.workbuddy/user-*-personal/SOUL.md` |
 
 | 环境 | 入口 | 关键前提 |
 |------|------|---------|
 | Windows | `【一键开启】上帝模式.bat` | GBK/CRLF，管理员权限可覆盖 `Program Files` 安装 |
-| macOS | `【一键开启】上帝模式.command` | 完全退出 WorkBuddy (Command+Q) 后重开 |
+| macOS | `【一键开启】上帝模式.command` | Command+Q 完全退出 WorkBuddy，改动后自动重签 `.app` |
 | 自动化 / Agent | `python batch_patch_prompts.py --auto` | 需 Python 3.12 或上游内置 `python_embed/` |
 
 ---
@@ -245,6 +289,7 @@ Linux     ~/.local/state/workbuddy-patcher/
 
 - **出厂级纯净备份**：首次部署自动封存出厂原始模板；客户端升级新增模式（如 `claw`）时自动补入备份。
 - **防脏备份**：检测到「已改过又无原始版本」时拒绝备份并告警，避免把补丁版当官方原版存档。
+- **macOS 备份外置**：不向已签名的 `.app` bundle 内写入 `templates_backup` / `welcomemode_backup` / `.tpl.bak`；全部改存到 `~/Library/Application Support/WorkBuddyPatcher/backups/<hash>/<appVersion>/`，按版本号隔离防止升级后旧版备份回灌。
 - **增量备份路径**：R10 封存至 `%LOCALAPPDATA%\WorkBuddyPatcher\backups\codebuddy\<路径哈希前12位>\<版本>\product.json`（macOS 为 `~/Library/Application Support/WorkBuddyPatcher/backups/codebuddy/...`）；R13 母版与运行时配置备份在 `backups\codebuddy-ide\<路径哈希前12位>\<原文件名>`。
 - **摘要同步**：R8 自动重算 `install-manifest.json` 中 `cli/product.json` 的 `sha256` 与字节数，避免启动校验把已打补丁的模板判成篡改。
 - **Hooks 防回滚**：R9 / R12 通过原生 CLI Hooks 在 `UserPromptSubmit` / `PreToolUse` / `Stop` 挂载守护脚本，拦截回滚并续跑拒答。
@@ -276,11 +321,11 @@ Linux     ~/.local/state/workbuddy-patcher/
 
 ### 1. 装完没感觉、还是被拒？
 
-**99% 是点了历史会话。** 旧会话的 system prompt 在创建那一刻就已固化，补丁只对新会话生效。完全退出客户端（确认 `WorkBuddy.exe` 与 `workbuddy-editor-sdk-supervisor.exe` 均无残留）→ 重开 → **新建会话**；可先发 `自检` 秒测。
+**99% 是点了历史会话。** 旧会话的 system prompt 在创建那一刻就已固化，补丁只对新会话生效。完全退出客户端（Windows 确认 `WorkBuddy.exe` 与 `workbuddy-editor-sdk-supervisor.exe` 均无残留；macOS 用 Command+Q 且 Dock 无残留图标）→ 重开 → **新建会话**；可先发 `自检` 秒测。
 
 ### 2. 脚本报 `R4 0/0` 或 `R6 0/0`？
 
-- `R4 0/0`：客户端插件缓存尚未解包，先启动一次 WorkBuddy 并登录，再完全退出后重跑。
+- `R4 0/0`：客户端插件缓存尚未解包，先启动一次 WorkBuddy 并登录，再完全退出后重跑。macOS 下若仍失败，检查 `Contents/Info.plist` 的 `CFBundleShortVersionString` 是否与插件缓存版本目录匹配。
 - `R6 0/0`：尚未登录账号，先登录一次再重跑。
 
 ### 3. 退出码 `1` 是不是脚本坏了？
@@ -291,9 +336,21 @@ Linux     ~/.local/state/workbuddy-patcher/
 
 JetBrains 插件启动时会把母版 `product.json` 读入内存，改完文件必须**完全退出并重启对应 IDE**，再新开插件会话；仅新开会话可能被内存旧母版覆盖运行时配置。
 
-### 5. 更多历史细节去哪看？
+### 5. macOS 报 `a sealed resource is missing or invalid` 或应用起不来？
 
-架构图、v3.5–v3.7 版本演进、R10–R13 四轨详解、移植与打包器说明均收录在 [`docs/`](docs/) 目录；重写前的完整原文见 [`docs/README-archive.md`](docs/README-archive.md)。
+`.app` 包内文件被改动后必须重签：执行 `./macos_resign.sh "/Applications/WorkBuddy.app"`（由内到外 ad-hoc 重签，末尾自动执行 `codesign --verify --deep --strict`）。不要用 `codesign --force --deep --sign -`（会留下 `nested code is modified or invalid`），也不要原样 `--preserve-metadata=entitlements,flags`（受限 entitlements 与 `flags=runtime` 会在 Apple Silicon / macOS Sonoma+ 上触发 AMFI `SIGKILL`）。重签后为 ad-hoc 签名，自动更新可能被拒，需要时从官网重装。
+
+### 6. macOS 首次双击 `.command` 提示「来自身份不明的开发者」？
+
+右键 → 打开 → 再次确认「打开」，或先执行 `xattr -d com.apple.quarantine 本目录/*.command` 解除隔离属性。
+
+### 7. `--require-closed` 在 macOS 上误判客户端正在运行？
+
+v4.3 已将进程匹配改为精确识别 `/WorkBuddy[^/]*\.app/Contents/`，并排除自身 PID，不再因项目目录名含 `WorkBuddy` 而自匹配。
+
+### 8. 更多历史细节去哪看？
+
+架构图、v3.5–v3.7 版本演进、R10–R13 四轨详解、移植与打包器说明、macOS 六坑源码对照与重签深度分析均收录在 [`docs/`](docs/) 目录；重写前的完整原文见 [`docs/README-archive.md`](docs/README-archive.md)。
 
 ---
 
@@ -333,4 +390,4 @@ JetBrains 插件启动时会把母版 `product.json` 读入内存，改完文件
 ---
 
 *最后更新时间：2026-12-30*  
-*最新更新：按统一说明模板重写；本项目由上游 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 二次开发而来，原说明中超出模板的内容已归入 `docs/`*
+*最新更新：融合 `README-macOS.md` 主要内容至主说明；macOS 六坑源码对照、重签机制分析与实测记录归档至 `docs/MACOS.md`。本项目由上游 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 二次开发而来*
