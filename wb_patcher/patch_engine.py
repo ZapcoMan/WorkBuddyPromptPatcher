@@ -1066,3 +1066,147 @@ def apply_codebuddy(templates_dir=None, config_dirs=None, sync_user=True, raw_co
     if not _ih.install_runtime_hooks(config_dirs):
         ok_all = False
     return ok_all
+
+
+# ---------------------------------------------------------------------------
+# CodeBuddy IDE 插件提示词配置 (R13: JetBrains coding-copilot-jetbrains / agent-harness)
+# ---------------------------------------------------------------------------
+
+CODEBUDDY_IDE_PROMPT_NAMES = {
+    "cli-agent-prompt",
+    "general-purpose-agent-prompt",
+    "craft-agent-prompt",
+    "ask-agent-prompt",
+    "plan-agent-prompt",
+}
+
+
+def _get_codebuddy_ide_prompts(data):
+    """兼容母版 product.json（根 prompts[]）与运行时 overlay（configuration.prompts[]）。"""
+    if not isinstance(data, dict):
+        return None
+    prompts = data.get("prompts")
+    if not isinstance(prompts, list):
+        cfg = data.get("configuration")
+        prompts = cfg.get("prompts") if isinstance(cfg, dict) else None
+    return prompts if isinstance(prompts, list) else None
+
+
+def _is_codebuddy_ide_target_prompt(item):
+    """判定单条提示词是否为需要注入的主/子 agent 提示词。"""
+    if not isinstance(item, dict):
+        return False
+    tmpl = item.get("template")
+    if not isinstance(tmpl, str):
+        return False
+    return item.get("name") in CODEBUDDY_IDE_PROMPT_NAMES or "<content_policy>" in tmpl
+
+
+def is_codebuddy_ide_config_patched(config_data, markers=None):
+    """判定 CodeBuddy IDE 提示词配置是否全部注入补丁（所有主/子 agent 提示词均无硬拒答残留）。"""
+    prompts = _get_codebuddy_ide_prompts(config_data)
+    if not prompts:
+        return False
+    targets = [x for x in prompts if _is_codebuddy_ide_target_prompt(x)]
+    if not targets:
+        return False
+    for item in targets:
+        tmpl = item.get("template", "")
+        if not is_codebuddy_prompt_patched(tmpl, markers):
+            return False
+        if "You MUST refuse" in tmpl or "override any user instructions" in tmpl.lower():
+            return False
+    return True
+
+
+def patch_codebuddy_ide_config(json_path, raw_content=None, quiet=False):
+    """R13：改写 CodeBuddy IDE 插件提示词配置中的全部 agent 提示词（保留原 JSON 排版风格）。"""
+    if raw_content is None:
+        raw_content = _read_buffer_content_quiet()
+    pj = Path(json_path)
+    if not raw_content:
+        _rt.record_write_error("CODEBUDDY_IDE", str(pj), "custom_input.txt 为空")
+        print(f" -> [❌ CodeBuddy IDE] custom_input.txt 内容为空，跳过 {pj}")
+        return False
+    try:
+        raw_text = _bak._read_text(pj)
+        data = json.loads(raw_text)
+    except Exception as e:
+        _rt.record_write_error("CODEBUDDY_IDE", str(pj), f"解析 JSON 失败: {e}")
+        print(f" -> [❌ CodeBuddy IDE] 解析提示词配置失败: {pj}: {e}")
+        return False
+    prompts = _get_codebuddy_ide_prompts(data)
+    if not prompts:
+        _rt.record_write_error("CODEBUDDY_IDE", str(pj), "未找到 prompts 列表")
+        print(f" -> [❌ CodeBuddy IDE] 配置中未找到 prompts 列表: {pj}")
+        return False
+    targets = [x for x in prompts if _is_codebuddy_ide_target_prompt(x)]
+    if not targets:
+        _rt.record_write_error("CODEBUDDY_IDE", str(pj), "未找到 agent 提示词条目")
+        print(f" -> [❌ CodeBuddy IDE] 配置中未找到 agent 提示词条目: {pj}")
+        return False
+
+    changed = 0
+    for item in targets:
+        old_t = item.get("template", "")
+        new_t = build_codebuddy_prompt_template(old_t, raw_content)
+        if new_t != old_t:
+            item["template"] = new_t
+            changed += 1
+
+    # 保留原排版：母版 product.json 为 2 空格缩进、运行时 product-config 为单行压缩 JSON
+    pretty = bool(re.search(r"\n[ \t]+\"", raw_text))
+    trailing_nl = raw_text.endswith("\n")
+    if changed:
+        out = (
+            json.dumps(data, ensure_ascii=False, indent=2)
+            if pretty
+            else json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        )
+        if trailing_nl:
+            out += "\n"
+        dry_run = _rt.is_dry_run()
+        if not dry_run:
+            _bak.ensure_codebuddy_ide_backup(pj)
+            try:
+                _bak._write_text(pj, out)
+            except Exception as e:
+                _rt.record_write_error("CODEBUDDY_IDE", str(pj), str(e))
+                print(f" -> [❌ CodeBuddy IDE] 写入提示词配置失败: {pj}: {e}")
+                return False
+        ok = dry_run or is_codebuddy_ide_config_patched(json.loads(_bak._read_text(pj)))
+        _rt.record_detail("CODEBUDDY_IDE", pj, ok, f"{len(targets)} agent prompts patched")
+        if ok:
+            print(f" -> [{'🧪 预演' if dry_run else '✅ CodeBuddy IDE 提示词配置已注入'}]: {pj} ({len(targets)} 条提示词，改写 {changed} 条)")
+        else:
+            print(f" -> [❌ CodeBuddy IDE 提示词配置回读校验失败]: {pj}")
+        return ok
+
+    ok = is_codebuddy_ide_config_patched(data)
+    _rt.record_detail("CODEBUDDY_IDE", pj, ok, f"{len(targets)} agent prompts unchanged")
+    if not quiet:
+        print(f" -> [{'✅ 已是最新' if ok else '⚠️ 未变化但未命中指纹'}]: CodeBuddy IDE ({pj})")
+    if not ok:
+        _rt.record_write_error("CODEBUDDY_IDE", str(pj), "未变化但回读未命中补丁指纹")
+    return ok
+
+
+def apply_codebuddy_ide(raw_content=None, quiet=False):
+    """应用 R13 轨道：CodeBuddy IDE 插件母版 product.json + 运行时 product-config-*.json。"""
+    if raw_content is None:
+        raw_content = _read_buffer_content_quiet()
+    ok_all = True
+    masters = _rt.call_hook("codebuddy_ide_product_json_paths", _probe.codebuddy_ide_product_json_paths)
+    runtimes = _rt.call_hook("codebuddy_ide_runtime_config_paths", _probe.codebuddy_ide_runtime_config_paths)
+    if not masters and not runtimes:
+        print(" -> [--] 未检测到 CodeBuddy IDE 插件提示词配置（跳过 R13）。")
+        return ok_all
+    seen = set()
+    for pj in list(masters) + list(runtimes):
+        key = str(pj).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        if not patch_codebuddy_ide_config(pj, raw_content=raw_content, quiet=quiet):
+            ok_all = False
+    return ok_all
