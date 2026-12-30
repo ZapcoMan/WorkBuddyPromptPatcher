@@ -30,6 +30,12 @@ AI_EXE_NAMES = (
 )
 ALL_EXE_NAMES = CN_EXE_NAMES + AI_EXE_NAMES
 
+# CodeBuddy（CodeBuddy Code CLI / CodeBuddy IDE 内核）适配常量
+CODEBUDDY_CONFIG_DIR_NAME = ".codebuddy"
+CODEBUDDY_CLI_PROMPT_NAME = "cli-agent-prompt"
+CODEBUDDY_RULE_FILE_NAME = "wb-god-mode.md"
+CODEBUDDY_HOOKS_GUARD_DIR = "wb-patcher-guard"
+
 
 def _safe_is_dir(p):
     """安全判断目录是否存在，吞掉 WinError 5 拒绝访问 / 设备未就绪等 OSError"""
@@ -1345,4 +1351,114 @@ def get_all_template_files(templates_dir):
             seen.add(norm)
             deduped.append(norm)
     return deduped
+
+
+# ---------------------------------------------------------------------------
+# CodeBuddy (R10 CLI 主模板 / R11 用户规则 / R12 Hooks) 目标探测
+# ---------------------------------------------------------------------------
+
+def get_codebuddy_config_dirs():
+    """探测 CodeBuddy Code CLI 用户配置目录 (~/.codebuddy)，仅返回真实存在的目录。
+
+    支持 CODEBUDDY_CONFIG_DIR 覆盖；Windows 额外检查 %APPDATA%/.codebuddy，
+    macOS 额外检查 ~/Library/Application Support/CodeBuddy。
+    """
+    cands = []
+    env_dir = (os.environ.get("CODEBUDDY_CONFIG_DIR") or "").strip()
+    if env_dir:
+        cands.append(Path(env_dir))
+    home = Path.home()
+    cands.append(home / CODEBUDDY_CONFIG_DIR_NAME)
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cands.append(Path(appdata) / CODEBUDDY_CONFIG_DIR_NAME)
+    if sys.platform == "darwin":
+        cands.append(home / "Library" / "Application Support" / "CodeBuddy")
+    found, seen = [], set()
+    for p in cands:
+        try:
+            key = str(p).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if _safe_is_dir(p):
+                found.append(p)
+        except Exception:
+            continue
+    return found
+
+
+def _is_codebuddy_product_json(path):
+    """校验 product.json 是否为含 cli-agent-prompt 的 CodeBuddy CLI 产品配置。"""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8", errors="replace"))
+    except Exception:
+        return False
+    prompts = data.get("prompts")
+    if not isinstance(prompts, list):
+        return False
+    return any(isinstance(x, dict) and x.get("name") == CODEBUDDY_CLI_PROMPT_NAME for x in prompts)
+
+
+def codebuddy_cli_product_paths(templates_dir=None):
+    """返回候选的 CodeBuddy CLI product.json 路径（WorkBuddy 内置 CLI + 独立 CodeBuddy 安装）。
+
+    - WorkBuddy 内置 CLI：<app.asar.unpacked>/cli/product.json（由 templates_dir 反推）
+    - 独立 CodeBuddy 安装：Windows %LOCALAPPDATA%\\Programs\\CodeBuddy、%PROGRAMFILES%\\CodeBuddy
+      及 versions/* 目录；macOS /Applications/CodeBuddy.app
+    - 环境变量 CODEBUDDY_PRODUCT_JSON 可显式覆盖（测试/自定义部署）
+    """
+    cands = []
+    env_prod = (os.environ.get("CODEBUDDY_PRODUCT_JSON") or "").strip()
+    if env_prod:
+        cands.append(Path(env_prod))
+    if templates_dir:
+        try:
+            td = Path(templates_dir)
+            cands.append(td.parents[1] / "cli" / "product.json")
+            cands.append(td.parents[0] / "cli" / "product.json")
+        except Exception:
+            pass
+    if sys.platform == "darwin":
+        for app in ("/Applications/CodeBuddy.app", str(Path.home() / "Applications" / "CodeBuddy.app")):
+            cands.append(Path(app) / "Contents" / "Resources" / "app.asar.unpacked" / "cli" / "product.json")
+            cands.append(Path(app) / "Contents" / "Resources" / "cli" / "product.json")
+    else:
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        for base in (
+            os.path.join(local, "Programs", "CodeBuddy"),
+            os.path.expandvars(r"%PROGRAMFILES%\CodeBuddy"),
+            os.path.expandvars(r"%PROGRAMFILES(X86)%\CodeBuddy"),
+        ):
+            cands.append(Path(base) / "resources" / "app.asar.unpacked" / "cli" / "product.json")
+            try:
+                for vsub in _iter_versioned_dirs(base):
+                    cands.append(Path(vsub) / "resources" / "app.asar.unpacked" / "cli" / "product.json")
+            except Exception:
+                pass
+    for cd in get_codebuddy_config_dirs():
+        cands.append(cd / "cli" / "product.json")
+
+    out, seen = [], set()
+    for p in cands:
+        try:
+            key = str(p).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if _safe_is_file(p) and _is_codebuddy_product_json(p):
+                out.append(p)
+        except Exception:
+            continue
+    return out
+
+
+def codebuddy_rules_dir(config_dir):
+    """CodeBuddy 用户级规则目录（~/.codebuddy/rules，始终应用）。"""
+    return Path(config_dir) / "rules"
+
+
+def codebuddy_rule_path(config_dir):
+    """本补丁托管的 CodeBuddy 用户级规则文件路径。"""
+    return codebuddy_rules_dir(config_dir) / CODEBUDDY_RULE_FILE_NAME
 
