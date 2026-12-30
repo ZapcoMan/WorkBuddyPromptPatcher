@@ -13,3 +13,4 @@ result.txt
 results/
 .codebuddy/
 .workbuddy/
+workbuddy_diagnose_report*.txt
