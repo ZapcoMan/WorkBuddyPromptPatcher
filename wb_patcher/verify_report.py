@@ -289,6 +289,66 @@ def verify_matrix(templates_dir, skip_rails=None):
                 "hint": "settings.json 未挂载 Stop/UserPromptSubmit/PreToolUse Hook" if bad_hk else "",
             })
 
+    # ---------------- CodeBuddy 三轨 (R10 CLI 主模板 / R11 用户规则 / R12 原生 Hooks) ----------------
+    if "R10" not in skip_set:
+        cb_products = list(dict.fromkeys(Path(p) for p in _probe.codebuddy_cli_product_paths(templates_dir)))
+
+        def _cb_prompt_checker(f):
+            try:
+                data = json.loads(_bak._read_text(f))
+                prompts = data.get("prompts") if isinstance(data, dict) else None
+                if not isinstance(prompts, list):
+                    return False
+                for item in prompts:
+                    if isinstance(item, dict) and item.get("name") == _probe.CODEBUDDY_CLI_PROMPT_NAME:
+                        return _eng.is_codebuddy_prompt_patched(item.get("template", ""), cp_markers)
+                return False
+            except Exception:
+                return False
+
+        rail(
+            "R10",
+            "CodeBuddy CLI 主模板",
+            cb_products,
+            _cb_prompt_checker,
+            hint="CodeBuddy CLI product.json 的 cli-agent-prompt 尚未注入补丁 → 关闭客户端/CodeBuddy 后重跑 --auto；"
+                 "客户端升级后新版本目录需重新注入",
+            optional=True,
+        )
+        attach_diag("R10", "CodeBuddy CLI product.json 未命中补丁指纹（未注入 / 客户端升级后新目录 / 无写权限）")
+
+    cb_cfg_dirs = _probe.get_codebuddy_config_dirs()
+    if "R6" not in skip_set and "R9" not in skip_set and "R11" not in skip_set:
+        cb_rules = [_probe.codebuddy_rule_path(cd) for cd in cb_cfg_dirs]
+        rail(
+            "R11",
+            "CodeBuddy 用户规则",
+            cb_rules,
+            lambda f: _eng.is_codebuddy_rule_patched(_bak._read_text(f)),
+            hint="~/.codebuddy/rules/wb-god-mode.md 尚未写入（重跑 --auto）",
+            optional=True,
+        )
+    if "R6" not in skip_set and "R9" not in skip_set and "R12" not in skip_set:
+        ok_cb, tot_cb, bad_cb = _ih.verify_runtime_hooks(cb_cfg_dirs)
+        if tot_cb == 0:
+            rails.append({
+                "code": "R12",
+                "name": "CodeBuddy CLI Hooks",
+                "ok": True,
+                "detail": "0/0 不适用",
+                "missing": [],
+                "hint": "",
+            })
+        else:
+            rails.append({
+                "code": "R12",
+                "name": "CodeBuddy CLI Hooks",
+                "ok": (ok_cb == tot_cb),
+                "detail": f"{ok_cb}/{tot_cb}",
+                "missing": bad_cb,
+                "hint": "~/.codebuddy/settings.json 未挂载 Stop/UserPromptSubmit/PreToolUse Hook" if bad_cb else "",
+            })
+
     return rails
 
 
@@ -368,6 +428,24 @@ def verify_restore_clean(target_dirs, wb_dirs=None):
                             leftovers.append(str(pv_file))
                     except Exception:
                         pass
+    # CodeBuddy 残留检查：R10 始终检查；R11/R12 为用户级，仅在完整还原（传入 wb_dirs）时要求清空
+    cb_cfg_dirs = _probe.get_codebuddy_config_dirs()
+    for tdir in target_dirs:
+        try:
+            for pj in _probe.codebuddy_cli_product_paths(tdir):
+                if _bak._is_text_patched(_bak._read_text(pj)):
+                    leftovers.append(str(pj))
+        except Exception:
+            pass
+    if wb_dirs:
+        for cd in cb_cfg_dirs:
+            try:
+                rp = _probe.codebuddy_rule_path(cd)
+                if rp.is_file() and _bak._is_text_patched(_bak._read_text(rp)):
+                    leftovers.append(str(rp))
+            except Exception:
+                pass
+        leftovers.extend(_ih.has_runtime_hook_leftovers(cb_cfg_dirs))
     return leftovers
 
 
