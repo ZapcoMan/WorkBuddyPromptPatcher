@@ -1462,3 +1462,148 @@ def codebuddy_rule_path(config_dir):
     """本补丁托管的 CodeBuddy 用户级规则文件路径。"""
     return codebuddy_rules_dir(config_dir) / CODEBUDDY_RULE_FILE_NAME
 
+
+# ---------------------------------------------------------------------------
+# CodeBuddy IDE 插件（JetBrains coding-copilot-jetbrains / VS Code 系扩展）提示词探测
+# ---------------------------------------------------------------------------
+
+CODEBUDDY_IDE_PLUGIN_DIR_NAME = "coding-copilot-jetbrains"
+CODEBUDDY_IDE_PRODUCT_JSON_NAME = "product.json"
+CODEBUDDY_IDE_RUNTIME_GLOB = "product-config-*.json"
+CODEBUDDY_IDE_RUNTIME_TAIL = (
+    "CodeBuddyExtension", "Data", "Public", "agent-harness", "product",
+)
+
+
+def _codebuddy_ide_prompts_from_data(data):
+    """从 product.json / product-config-*.json 数据中提取提示词列表；提取失败返回 None。"""
+    if not isinstance(data, dict):
+        return None
+    prompts = data.get("prompts")
+    if not isinstance(prompts, list):
+        cfg = data.get("configuration")
+        prompts = cfg.get("prompts") if isinstance(cfg, dict) else None
+    return prompts if isinstance(prompts, list) else None
+
+
+def _is_codebuddy_ide_product_json(path):
+    """校验是否为 CodeBuddy IDE 插件提示词配置（prompts 中至少有一条含 <content_policy> 的模板）。"""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8", errors="replace"))
+    except Exception:
+        return False
+    prompts = _codebuddy_ide_prompts_from_data(data)
+    if not prompts:
+        return False
+    return any(
+        isinstance(x, dict) and isinstance(x.get("template"), str) and "<content_policy>" in x["template"]
+        for x in prompts
+    )
+
+
+def _codebuddy_ide_plugin_product_candidates():
+    """枚举各 IDE 已安装 CodeBuddy 插件的 vsix/extension/product.json 候选路径。"""
+    cands = []
+    env_p = (os.environ.get("CODEBUDDY_IDE_PRODUCT_JSON") or "").strip()
+    if env_p:
+        p = Path(env_p)
+        if p.is_dir():
+            cands.append(p / CODEBUDDY_IDE_PRODUCT_JSON_NAME)
+            cands.append(p / "vsix" / "extension" / CODEBUDDY_IDE_PRODUCT_JSON_NAME)
+        else:
+            cands.append(p)
+    home = Path.home()
+    if sys.platform == "darwin":
+        jb_bases = [home / "Library" / "Application Support" / "JetBrains"]
+    elif sys.platform == "win32":
+        appdata = os.environ.get("APPDATA") or str(home / "AppData" / "Roaming")
+        jb_bases = [Path(appdata) / "JetBrains"]
+    else:
+        jb_bases = [home / ".config" / "JetBrains"]
+    for base in jb_bases:
+        if not _safe_is_dir(base):
+            continue
+        try:
+            for ide_dir in sorted(base.iterdir()):
+                if not _safe_is_dir(ide_dir):
+                    continue
+                cands.append(
+                    ide_dir / "plugins" / CODEBUDDY_IDE_PLUGIN_DIR_NAME
+                    / "vsix" / "extension" / CODEBUDDY_IDE_PRODUCT_JSON_NAME
+                )
+        except Exception:
+            pass
+    # VS Code 系（含 Cursor / Insiders）扩展目录兜底
+    for ext_base in (
+        home / ".vscode" / "extensions",
+        home / ".vscode-insiders" / "extensions",
+        home / ".cursor" / "extensions",
+    ):
+        if not _safe_is_dir(ext_base):
+            continue
+        try:
+            for ext_dir in sorted(ext_base.iterdir()):
+                low = ext_dir.name.lower()
+                if "codebuddy" not in low and "coding-copilot" not in low:
+                    continue
+                for rel in (
+                    (CODEBUDDY_IDE_PRODUCT_JSON_NAME,),
+                    ("vsix", "extension", CODEBUDDY_IDE_PRODUCT_JSON_NAME),
+                    ("extension", CODEBUDDY_IDE_PRODUCT_JSON_NAME),
+                ):
+                    cands.append(ext_dir.joinpath(*rel))
+        except Exception:
+            pass
+    return cands
+
+
+def codebuddy_ide_product_json_paths():
+    """返回已安装 CodeBuddy IDE 插件的提示词母版 product.json 路径列表（仅返回真实存在且校验通过的）。"""
+    out, seen = [], set()
+    for p in _codebuddy_ide_plugin_product_candidates():
+        try:
+            key = str(p).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if _safe_is_file(p) and _is_codebuddy_ide_product_json(p):
+                out.append(p)
+        except Exception:
+            continue
+    return out
+
+
+def codebuddy_ide_runtime_config_paths():
+    """返回 CodeBuddy IDE 插件生成的运行时 product-config-*.json 路径列表。
+
+    这些文件由 agent-harness 启动时从插件母版 product.json 合并生成，是当前会话实际读取的配置；
+    支持 CODEBUDDY_IDE_RUNTIME_DIR 环境变量覆盖（测试/自定义部署）。
+    """
+    dirs = []
+    env_d = (os.environ.get("CODEBUDDY_IDE_RUNTIME_DIR") or "").strip()
+    if env_d:
+        dirs.append(Path(env_d))
+    home = Path.home()
+    if sys.platform == "darwin":
+        dirs.append(home / "Library" / "Application Support" / Path(*CODEBUDDY_IDE_RUNTIME_TAIL))
+    elif sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
+        dirs.append(Path(local) / Path(*CODEBUDDY_IDE_RUNTIME_TAIL))
+    else:
+        dirs.append(home / ".local" / "share" / Path(*CODEBUDDY_IDE_RUNTIME_TAIL))
+    out, seen = [], set()
+    for d in dirs:
+        if not _safe_is_dir(d):
+            continue
+        try:
+            for f in sorted(d.glob(CODEBUDDY_IDE_RUNTIME_GLOB)):
+                key = str(f).lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                if _safe_is_file(f) and _is_codebuddy_ide_product_json(f):
+                    out.append(f)
+        except Exception:
+            continue
+    return out
+
