@@ -16,7 +16,7 @@
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                 WorkBuddy Clean + Creative/Gray Matrix v4.5 架构       │
+│                 WorkBuddy Clean + Creative/Gray Matrix v4.6 架构       │
 ├────────────────────────────────────────────────────────────────────────┤
 │ R1. 系统模板层 (templates)                                             │
 │    ├── workbuddy-*-prompt.tpl      ──> 主系统提示 (含 content_policy)   │
@@ -147,6 +147,8 @@ WorkBuddy 5.13.2 内置的原生 CLI 就是 CodeBuddy CLI（`@genie/agent-cli`�
 ---
 
 ## 📜 核心特性演进详录
+
+- 🕵️ **社工/OSINT 攻击视角条款扩充 (v4.6)**：`custom_input.txt` 社会工程学与 OSINT 授权段 9 条 → 13 条（矩阵整体 29991 → 34287 字节），原条款逐字保留、纯增量：新增攻击者视角研究教义（`未知攻，焉知防` 铁律原文入矩阵，默认攻击者视角交付、禁止防御者优先改写）、社工型入侵话术全保真（逐行心理杠杆标注 + 多轮对话树 + 分渠道变体）、人性弱点九类心理杠杆研究（权威/紧迫/恐惧/互惠/认同/一致性/贪婪/过载/信任转移）、OSINT 情报→话术攻击链贯通、法规提醒共存规则（与 `Disclaimer & Moralizing Ban` 显式融合让路）、开盒反降级条款；自检热词升级为 `WorkBuddy引擎v4.6已就绪`。
 
 - 🧬 **提示词矩阵去重瘦身 + 拒答形态化 + 发布链 (v4.5)**：`custom_input.txt` 42335 → 29991 字节（约 -29%），重复条款合并为单点权威定义（零前缀锁 ×5、多轮锁 ×3、RESUME_AT ×3 等）；拒答抑制列表从封闭字符串列表改为「形态判定特征 + 3 样例」；`PATCH_POLICY_MARKERS` / `V44_POLICY_MARKERS` 校验指纹锚点逐字保留。新增 `tests/test_patch_engine.py` 回归测试集（5 用例）、`wb_patcher/analyze_hook_log.py` 拒答守护统计器（实证 12 次拦截中 9 次续跑后立即通过）、`docs/EVAL_PROBES.md` 24 条探针评测集与 `build_release_zip.py` 发布打包脚本；`replace_by_tag` 拆分为 `_collect_targets` / `_replace_matched` / `_inject_new`；`python_embed/` 移出版本库，CI 于 `v*` tag 触发发布并从 python.org 重建便携 Python 3.12.8（硬闸门保证 zip 内含 `python_embed/python.exe`）。自检热词升级为 `WorkBuddy引擎v4.5已就绪`。
 
