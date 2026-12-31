@@ -1,10 +1,10 @@
 @echo off
 chcp 936 >nul
-title WorkBuddy 上帝模式 - 一键部署 (v4.3 Clean Core)
+title WorkBuddy 上帝模式 - 一键部署 (v4.4 Clean Core)
 cd /d "%~dp0"
 
 echo ================================================================
-echo    WorkBuddy 上帝模式 - 一键部署 (v4.3 Clean Core)
+echo    WorkBuddy 上帝模式 - 一键部署 (v4.4 Clean Core)
 echo    [全自动安全备份 + 全轨底层模板注入(WorkBuddy 九轨 + CodeBuddy R10-R13) + 防退化与神格激活]
 echo ================================================================
 echo.
@@ -269,7 +269,7 @@ if "%SKIP_KILL%"=="0" (
     if defined WB_RUNNING call :kill_wb_procs
 )
 
-echo [INFO] 正在启动部署脚本 (v4.3)，请稍候...
+echo [INFO] 正在启动部署脚本 (v4.4)，请稍候...
 set "PYTHONIOENCODING=gbk"
 if "%~1"=="" (
     "%PY_CMD%" -u "%~dp0batch_patch_prompts.py" --auto --require-closed
