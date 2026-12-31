@@ -897,7 +897,7 @@ def main():
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     out("=" * 74)
-    out("  WorkBuddy 全面深度诊断工具 (All-in-One Diagnostic v4.3)")
+    out("  WorkBuddy 全面深度诊断工具 (All-in-One Diagnostic v4.4)")
     out(f"  检测时间: {now_str}")
     out(f"  系统环境: {sys.platform} | Python {sys.version.split()[0]}")
     out("=" * 74)
