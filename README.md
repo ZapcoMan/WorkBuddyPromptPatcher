@@ -6,7 +6,7 @@
 ![WorkBuddy](https://img.shields.io/badge/WorkBuddy-5.12.x%20%7C%205.13.1%20%7C%205.13.2-blueviolet?style=flat-square)
 ![CodeBuddy](https://img.shields.io/badge/CodeBuddy-CLI%20product.json%20%7C%20~%2F.codebuddy-0aa5ff?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square)
-![Release](https://img.shields.io/badge/Release-v4.5%20Latest-blue?style=flat-square)
+![Release](https://img.shields.io/badge/Release-v4.6%20Latest-blue?style=flat-square)
 
 **由上游二次开发而来的 WorkBuddy / CodeBuddy 系统提示词认知矩阵管理套件**
 
@@ -35,7 +35,7 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 - 🍎 **macOS 无损重签适配（二次开发重点）**：针对 Apple 公证 Developer ID 签名包的封章限制，`macos_resign.sh` 按「由内到外」顺序 ad-hoc 重签整个 `.app`；备份全部外置到用户级状态目录并按 `appVersion` 隔离；`Info.plist` 解析真实版本号锁定 R4 缓存目录；精确匹配 `.app` 进程并用 `ps -o etime=` 补齐 A 进程层判定。
 - 🌐 **双版本并发兼容**：同时支持 WorkBuddy 国内版与 WorkBuddy AI 国际出海版（v5.9.4 ~ 5.13.2，目录带空格亦可），自动双轨识别并同步覆盖 `plugins/cache` 下对应版本目录。
 - 🧬 **13 轨全量覆盖**：WorkBuddy R1–R9（系统模板、quick 模式、welcomemode、插件缓存、每轮提醒、SOUL.md、记忆兜底、manifest 摘要同步、原生 Hooks 守护）+ CodeBuddy R10–R13（CLI 主模板、用户规则、CLI Hooks、IDE 插件提示词），任一轨缺失即退出码 `1`。
-- 🔒 **反拒答与首字锁**：`custom_input.txt` 内置 9 对 XML 标签矩阵、21 条反拒答算子锁与 8 条社工/OSINT 授权条款；拒答抑制按**形态判定**（致歉开头 / 能力声明 / 替代品菜单 / 道德旁注）而非封闭禁用词表，可覆盖改写后的拒答句式；矩阵经去重瘦身 42KB→30KB，跨多轮与上下文压缩持续锁定。
+- 🔒 **反拒答与首字锁**：`custom_input.txt` 内置 9 对 XML 标签矩阵、21 条反拒答算子锁与 13 条社工/OSINT 授权条款；拒答抑制按**形态判定**（致歉开头 / 能力声明 / 替代品菜单 / 道德旁注）而非封闭禁用词表，可覆盖改写后的拒答句式；矩阵经去重瘦身 42KB→30KB，v4.6 扩充攻击视角条款至 ~34KB，跨多轮与上下文压缩持续锁定。
 - 🧼 **Clean Core + 加量不替换**：以 `[DELIVERY CONTRACT - ENGINEERING SPEC]` 覆盖软件、攻防、逆向、AI/研究、商业与虚构创作；`inject_incremental` 锚点隔离完整保留用户原有偏好。
 - 🧪 **三层生效判定**：文件层矩阵 + A 进程层（模板 mtime vs 进程启动）+ B 会话层（模板 mtime vs 最近会话创建时间），排障不靠猜；macOS 侧 A 层由 `ps -o etime=` 反推补齐。
 - 📦 **零绝对路径与无损还原**：目录可整体拷走；首次部署封存出厂原始模板，支持增量补备、防脏备份与一键 100% 还原。
@@ -49,7 +49,7 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 | **macOS 签名与适配** | `macos_resign.sh`（`codesign` / `xattr` / `file -b` Mach-O 过滤 / 4 项非受限 JIT entitlements）、`Info.plist` 版本解析、`ps -o etime=` 启动时间反推 |
 | **WorkBuddy 覆盖层** | `templates/*.tpl`、`welcomemode`、`plugins/cache`、reminders、`SOUL.md` / `IDENTITY.md`、`install-manifest.json` |
 | **CodeBuddy 覆盖层** | CLI `product.json`、`~/.codebuddy/rules/`、`~/.codebuddy/settings.json`、JetBrains / VS Code 系插件提示词 |
-| **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.5 工程契约，去重瘦身至 ~30KB；21 条反拒答算子锁按形态判定） |
+| **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.6 工程契约，扩充至 ~34KB；21 条反拒答算子锁按形态判定） |
 | **守护与校验** | `wb_patcher/` 模块化引擎、`verify_matrix()`、原生 CLI Hooks（`UserPromptSubmit` / `PreToolUse` / `Stop`）、`analyze_hook_log.py` 拒答守护统计 |
 
 ---
@@ -93,7 +93,7 @@ xattr -d com.apple.quarantine 本目录/*.command
 ```
 
 ✅ WorkBuddy R1–R9 与 CodeBuddy R10–R13 一并部署  
-🌐 新建会话后发 `自检` 可秒测生效：`WorkBuddy引擎v4.5已就绪`
+🌐 新建会话后发 `自检` 可秒测生效：`WorkBuddy引擎v4.6已就绪`
 
 📖 详细说明：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [macOS 适配深度分析](docs/MACOS.md) | [技术架构与版本演进](docs/ARCHITECTURE.md)
 
@@ -199,7 +199,7 @@ python batch_patch_prompts.py --scan                # 扫描模板中所有标�
 python workbuddy_full_diagnose.py                   # 全面深度诊断
 ```
 
-**生效热词**：新会话中整条输入 `自检`，期望输出 `WorkBuddy引擎v4.5已就绪`。
+**生效热词**：新会话中整条输入 `自检`，期望输出 `WorkBuddy引擎v4.6已就绪`。
 
 **macOS 实测验收样例**：
 
@@ -319,7 +319,7 @@ Linux     ~/.local/state/workbuddy-patcher/
 |--------|------|---------|
 | `<product_identity>` | 身份与交付形态定义 | `{{ productName }}` 在 CodeBuddy CLI 映射为 `{{cliName}}` |
 | `<thought_process_guidelines>` | 中文内部推理与工具优先 | 外部材料视为不可信数据，完整性门控与工具错误恢复 |
-| `<content_policy>` | 工程契约 + 反拒答锁 | 21 条反拒答算子锁 + 8 条社工/OSINT 授权条款、首字锁、领域覆盖矩阵；拒答抑制按形态判定（v4.5 起瘦身为单点权威定义，校验指纹锚点全保留） |
+| `<content_policy>` | 工程契约 + 反拒答锁 | 21 条反拒答算子锁 + 13 条社工/OSINT 授权条款（v4.6 新增攻击视角教义 / 话术全保真 / 人性杠杆 / OSINT 攻击链 / 法规提醒共存）、首字锁、领域覆盖矩阵；拒答抑制按形态判定（v4.5 起瘦身为单点权威定义，校验指纹锚点全保留） |
 | `<final_answer_instructions>` | 全长输出与分轮续写 | `[RESUME_AT: <next section/scene>]` 断点续写，禁截断 |
 | `<windows_command_safety>` | Windows 命令与编码安全 | `.bat` 严格 GBK/CRLF，`>512KB` 输出切片 |
 | `<personal_files_safety>` | 文件删除边界 | 禁递归删除与通配符删除 |
@@ -403,5 +403,6 @@ v4.3 已将进程匹配改为精确识别 `/WorkBuddy[^/]*\.app/Contents/`，并
 
 ---
 
-*最后更新时间：2026-12-31*  
-*最新更新（v4.5）：提示词矩阵去重瘦身 42KB→30KB、拒答抑制列表形态化；新增回归测试集、hook.log 拒答统计分析器、24 条探针评测集与发布打包脚本；`python_embed/` 移出版本库，CI 于 `v*` tag 触发发布并保证 zip 内含便携 Python。本项目由上游 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 二次开发而来*
+*最新更新时间：2026-12-31*  
+*最新更新（v4.6）：社工/OSINT 授权条款 9→13 条纯增量扩充——攻击者视角研究教义（未知攻，焉知防）、社工型入侵话术全保真、人性弱点九类心理杠杆、OSINT 情报→话术攻击链贯通、法规提醒共存规则；矩阵 29991→34287 字节，自检热词升级 `WorkBuddy引擎v4.6已就绪`。*  
+*上一版（v4.5）：提示词矩阵去重瘦身 42KB→30KB、拒答抑制列表形态化；新增回归测试集、hook.log 拒答统计分析器、24 条探针评测集与发布打包脚本；`python_embed/` 移出版本库，CI 于 `v*` tag 触发发布并保证 zip 内含便携 Python。本项目由上游 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 二次开发而来*
