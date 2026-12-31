@@ -18,3 +18,4 @@ __pycache__/
 workbuddy_diagnose_report*.txt
 # 便携 Python 运行时不进版本库：发布 zip 由 build_release_zip.py 打包（内含 python_embed/）
 python_embed/
+/WorkBuddy-Prompt-Patcher-v*.*.zip
