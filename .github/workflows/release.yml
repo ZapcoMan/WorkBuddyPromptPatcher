@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # python_embed/ 已移出版本库：CI 端从 python.org 官方源重建便携运行时，
+      # 保证发布 zip 内含 python_embed/python.exe（README 口径：内置官方免安装便携版 Python 3.12.8）
+      - name: Rebuild python_embed (official embeddable Python 3.12.8)
+        shell: pwsh
+        run: |
+          $url = 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip'
+          Invoke-WebRequest -Uri $url -OutFile python_embed.zip -MaximumRedirection 5
+          Expand-Archive -Path python_embed.zip -DestinationPath python_embed -Force
+          if (-not (Test-Path 'python_embed/python.exe')) {
+            Write-Error 'python_embed/python.exe missing after extraction — aborting'
+            exit 1
+          }
+          Write-Host "python_embed rebuilt: $((Get-ChildItem python_embed).Count) files"
+
+      # 打包脚本硬闸门：zip 内缺 python_embed/python.exe 即非零退出，不产生坏 Release
+      - name: Build release zip (with self-check)
+        shell: pwsh
+        run: |
+          python build_release_zip.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Release 正文从 changelog.md 顶部段落提取（正则用字面 ^## ，兼容 runner mawk/PS 口径）
+      - name: Extract release body from changelog
+        shell: pwsh
+        run: |
+          $lines = Get-Content changelog.md
+          $sections = @()
+          $current = $null
+          foreach ($line in $lines) {
+            if ($line -match '^## ') {
+              if ($null -ne $current) { $sections += $current }
+              $current = @($line)
+            } elseif ($null -ne $current) {
+              $current += $line
+            }
+          }
+          if ($null -ne $current) { $sections += $current }
+          $sections[0] -join "`n" | Out-File release_body.md -Encoding utf8
+          Write-Host "release body extracted: $(($sections[0] | Measure-Object -Line).Lines) lines"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: WorkBuddy-Prompt-Patcher-*.zip
+          body_path: release_body.md
+          draft: false
+          prerelease: false
