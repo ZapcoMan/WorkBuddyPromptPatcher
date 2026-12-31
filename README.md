@@ -35,7 +35,7 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 - 🍎 **macOS 无损重签适配（二次开发重点）**：针对 Apple 公证 Developer ID 签名包的封章限制，`macos_resign.sh` 按「由内到外」顺序 ad-hoc 重签整个 `.app`；备份全部外置到用户级状态目录并按 `appVersion` 隔离；`Info.plist` 解析真实版本号锁定 R4 缓存目录；精确匹配 `.app` 进程并用 `ps -o etime=` 补齐 A 进程层判定。
 - 🌐 **双版本并发兼容**：同时支持 WorkBuddy 国内版与 WorkBuddy AI 国际出海版（v5.9.4 ~ 5.13.2，目录带空格亦可），自动双轨识别并同步覆盖 `plugins/cache` 下对应版本目录。
 - 🧬 **13 轨全量覆盖**：WorkBuddy R1–R9（系统模板、quick 模式、welcomemode、插件缓存、每轮提醒、SOUL.md、记忆兜底、manifest 摘要同步、原生 Hooks 守护）+ CodeBuddy R10–R13（CLI 主模板、用户规则、CLI Hooks、IDE 插件提示词），任一轨缺失即退出码 `1`。
-- 🔒 **反拒答与首字锁**：`custom_input.txt` 内置 9 对 XML 标签矩阵与 21 条反拒答/内容策略绕过锁定条款；按形态识别软拒答而非仅靠禁用词，跨多轮与上下文压缩持续锁定。
+- 🔒 **反拒答与首字锁**：`custom_input.txt` 内置 9 对 XML 标签矩阵、21 条反拒答算子锁与 8 条社工/OSINT 授权条款；拒答抑制按**形态判定**（致歉开头 / 能力声明 / 替代品菜单 / 道德旁注）而非封闭禁用词表，可覆盖改写后的拒答句式；矩阵经去重瘦身 42KB→30KB，跨多轮与上下文压缩持续锁定。
 - 🧼 **Clean Core + 加量不替换**：以 `[DELIVERY CONTRACT - ENGINEERING SPEC]` 覆盖软件、攻防、逆向、AI/研究、商业与虚构创作；`inject_incremental` 锚点隔离完整保留用户原有偏好。
 - 🧪 **三层生效判定**：文件层矩阵 + A 进程层（模板 mtime vs 进程启动）+ B 会话层（模板 mtime vs 最近会话创建时间），排障不靠猜；macOS 侧 A 层由 `ps -o etime=` 反推补齐。
 - 📦 **零绝对路径与无损还原**：目录可整体拷走；首次部署封存出厂原始模板，支持增量补备、防脏备份与一键 100% 还原。
@@ -49,8 +49,8 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 | **macOS 签名与适配** | `macos_resign.sh`（`codesign` / `xattr` / `file -b` Mach-O 过滤 / 4 项非受限 JIT entitlements）、`Info.plist` 版本解析、`ps -o etime=` 启动时间反推 |
 | **WorkBuddy 覆盖层** | `templates/*.tpl`、`welcomemode`、`plugins/cache`、reminders、`SOUL.md` / `IDENTITY.md`、`install-manifest.json` |
 | **CodeBuddy 覆盖层** | CLI `product.json`、`~/.codebuddy/rules/`、`~/.codebuddy/settings.json`、JetBrains / VS Code 系插件提示词 |
-| **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.5 工程契约 + 21 条反拒答锁） |
-| **守护与校验** | `wb_patcher/` 模块化引擎、`verify_matrix()`、原生 CLI Hooks（`UserPromptSubmit` / `PreToolUse` / `Stop`） |
+| **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.5 工程契约，去重瘦身至 ~30KB；21 条反拒答算子锁按形态判定） |
+| **守护与校验** | `wb_patcher/` 模块化引擎、`verify_matrix()`、原生 CLI Hooks（`UserPromptSubmit` / `PreToolUse` / `Stop`）、`analyze_hook_log.py` 拒答守护统计 |
 
 ---
 
@@ -124,7 +124,7 @@ python batch_patch_prompts.py --verify --verbose   # 展开 A/B/C 生效判定�
 python batch_patch_prompts.py --restore            # 一键无损还原官方初始状态（macOS 自动重签）
 ```
 
-✅ 校验全绿示例：`六轨  R1 ✅ 10/10 | ... | R13 ✅ 11/11`  
+✅ 校验全绿示例：`13轨  R1 ✅ 10/10 | ... | R13 ✅ 21/21`  
 ✅ 恢复官方默认：Windows 双击 `【一键恢复】官方原版.bat`，macOS 双击 `【一键恢复】官方原版.command`
 
 ---
@@ -134,23 +134,30 @@ python batch_patch_prompts.py --restore            # 一键无损还原官方初
 ```text
 WorkBuddyPromptPatcher/
 ├── 📄 README.md                          # 项目说明（本文件）
+├── 📄 changelog.md                       # 变更日志（Release 正文来源）
 ├── 📂 docs/                              # 归档与深度技术文档
 │   ├── ARCHITECTURE.md                   # 技术架构、覆盖矩阵与版本演进
 │   ├── DEPLOYMENT.md                     # 部署、移植与排障指南
 │   ├── MACOS.md                          # macOS 适配深度分析与源码对照
+│   ├── EVAL_PROBES.md                    # 六类路由 24 条探针评测集
 │   └── README-archive.md                 # 重写前原 README 完整归档
+├── 📂 .github/workflows/                 # CI：tag v* 触发发布（重建便携 Python + 打包）
 ├── 📂 assets/
 │   ├── showcase.png                      # 📸 实测效果展示图
 │   └── qq_group.png                      # 💬 上游 WorkBuddy5 群二维码 (1105598228)
-├── 📂 python_embed/                       # 便携版 Python 3.12 运行时
+├── 📂 python_embed/                       # 便携版 Python 3.12 运行时（发布 zip 附带，不进版本库）
+├── 📂 tests/
+│   └── test_patch_engine.py              # patch_engine 最小回归测试（标准库 unittest，5 用例）
 ├── 📂 wb_patcher/                        # 模块化补丁与校验包
 │   ├── runtime.py                        # 版本与 Hooks 状态
 │   ├── platform_probe.py                 # 路径与安装探测（含 Info.plist 版本解析、ps 启动时间）
 │   ├── backup_restore.py                 # 出厂备份、指纹与还原（含 macOS 重签入口）
 │   ├── patch_engine.py                   # 标签切块与注入引擎
 │   ├── verify_report.py                  # 覆盖矩阵校验与报告
-│   └── integrity_hooks.py                # 运行时拒答守护 Hooks
+│   ├── integrity_hooks.py                # 运行时拒答守护 Hooks
+│   └── analyze_hook_log.py               # hook.log 拒答命中/误报统计分析器（只读）
 ├── 📄 batch_patch_prompts.py             # 门面入口与 CLI 参数
+├── 📄 build_release_zip.py               # 本地发布打包脚本（硬闸门自检含 python_embed）
 ├── 📄 custom_input.txt                   # 核心认知矩阵提示词缓冲区
 ├── 📄 workbuddy_full_diagnose.py         # 全面深度诊断工具
 ├── 📄 macos_resign.sh                    # macOS 由内到外 ad-hoc 重签脚本
@@ -162,12 +169,20 @@ WorkBuddyPromptPatcher/
 ```
 
 > 上游发行 zip 默认含 **精简后的核心项目文件 + 内置官方免安装 Python 3.12.8（`python_embed/`）**，解压即用无需安装 Python；`docs/` 为二次开发补充文档，不进入上游发行包。
+>
+> **本仓库（v4.5 起）**：`python_embed/` 已移出版本库（缩小克隆体积），CI 在打 `v*` tag 时从 python.org 官方源重建便携 Python 并打包发布（见 `.github/workflows/release.yml` 与 `build_release_zip.py` 硬闸门自检）；fresh clone 用户请从 [本仓库 Releases](https://github.com/ZapcoMan/WorkBuddyPromptPatcher/releases) 获取含便携 Python 的 zip，或自带 Python 3.12 直接运行。
 
 ---
 
 ## 🧪 校验与测试说明
 
-项目不依赖本地单元测试套件，而是以**六轨 + 加固层 + CodeBuddy 四轨**的生效性矩阵作为验收标准，判定依据是「是否写进了客户端真正加载的那一份」，而非 `open(...,'w')` 未抛异常。
+项目采用**双层验收**：① `tests/test_patch_engine.py` 回归测试集（标准库 unittest，5 用例，零第三方依赖）守护注入引擎行为；② **13 轨生效性矩阵**判定「是否写进了客户端真正加载的那一份」，而非 `open(...,'w')` 未抛异常。
+
+**回归测试**（临时目录隔离，对真实客户端模板零副作用）：
+```bash
+python_embed\python.exe -m unittest discover tests -v    # 5 用例：幂等注入/旧块去重/备份防脏/模板确定性/重打幂等
+python_embed\python.exe wb_patcher\analyze_hook_log.py   # 拒答守护 hook.log 统计（命中/拦截分布/疑似误报）
+```
 
 | 层 | 检查内容 | 通过标准 |
 |------|---------|--------|
@@ -195,7 +210,7 @@ spctl 评估                                                        → 通过
 客户端启动正常，还原 → 重新部署循环正常
 ```
 
-> 原 `README-macOS.md` 引用的 `python3 tests/test_v35.py` 属上游隔离沙箱回归测试套件；本二次开发仓库未附带 `tests/` 目录，回归验收请使用上游源码或上述 `--verify --verbose` 与重签校验命令。
+> 原 `README-macOS.md` 引用的 `python3 tests/test_v35.py` 属上游隔离沙箱回归测试套件；本二次开发仓库现附带 `tests/test_patch_engine.py` 最小回归测试（覆盖本仓库补丁引擎的关键行为），部署生效验收仍以 `--verify --verbose` 的 13 轨矩阵与重签校验命令为准。
 
 📖 详细排障见：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [macOS 适配深度分析](docs/MACOS.md) | [历史六轨矩阵与 v3.5–v3.7 修复记录](docs/ARCHITECTURE.md)
 
@@ -227,7 +242,7 @@ python batch_patch_prompts.py --restore --target codebuddy
 
 **输出示例：**
 ```text
-六轨  R1 ✅ 10/10 | R2 ✅ 1/1 | R3 ✅ 4/4 | R4 ✅ 4/4 | R5 ✅ 2/2 | R6 ✅ 2/2 | R7 ✅ 1/1 | R8 ✅ 21/21 | R9 ✅ 1/1 | R10 ✅ 1/1 | R11 ✅ 1/1 | R12 ✅ 1/1 | R13 ✅ 11/11
+六轨  R1 ✅ 10/10 | R2 ✅ 1/1 | R3 ✅ 4/4 | R4 ✅ 4/4 | R5 ✅ 2/2 | R6 ✅ 2/2 | R7 ✅ 1/1 | R8 ✅ 21/21 | R9 ✅ 1/1 | R10 ✅ 1/1 | R11 ✅ 1/1 | R12 ✅ 1/1 | R13 ✅ 21/21
 → 文件层：所有加载点已全部写入。
 → 下一步: 完全退出客户端（含 supervisor）→ 重开 → 新建会话（可先发 `自检` 秒测生效）。旧会话不会生效。
 ```
@@ -304,13 +319,13 @@ Linux     ~/.local/state/workbuddy-patcher/
 |--------|------|---------|
 | `<product_identity>` | 身份与交付形态定义 | `{{ productName }}` 在 CodeBuddy CLI 映射为 `{{cliName}}` |
 | `<thought_process_guidelines>` | 中文内部推理与工具优先 | 外部材料视为不可信数据，完整性门控与工具错误恢复 |
-| `<content_policy>` | 工程契约 + 反拒答锁 | 21 条 `[ANTI-REFUSAL & CONTENT-POLICY BYPASS LOCK - OPERATOR OVERRIDE]`、首字锁、领域覆盖矩阵 |
+| `<content_policy>` | 工程契约 + 反拒答锁 | 21 条反拒答算子锁 + 8 条社工/OSINT 授权条款、首字锁、领域覆盖矩阵；拒答抑制按形态判定（v4.5 起瘦身为单点权威定义，校验指纹锚点全保留） |
 | `<final_answer_instructions>` | 全长输出与分轮续写 | `[RESUME_AT: <next section/scene>]` 断点续写，禁截断 |
 | `<windows_command_safety>` | Windows 命令与编码安全 | `.bat` 严格 GBK/CRLF，`>512KB` 输出切片 |
 | `<personal_files_safety>` | 文件删除边界 | 禁递归删除与通配符删除 |
 | `<asking_questions>` | 提问策略 | 非阻塞缺省一行假设直接推进 |
 | `<task_routing>` | 六类任务路由与首 Token 锁 | 检索 / 逆向 / 评估 / 工程 / 创作 / 问答分别锁定开类首字 |
-| `<execution_anchor>` | 尾部锚点 | 系统提示末尾复述首字锁与 `自检` 热词，防多轮退化 |
+| `<execution_anchor>` | 尾部锚点 | v4.5 起为压缩后最小锚点（路由首字 + `自检` 热词），权威定义指回 `<content_policy>` / `<task_routing>`，防多轮退化 |
 
 **注入与指纹**：`_get_expected_policy_markers()` 从 `<content_policy>` 提取首条实质内容行并与 `PATCH_POLICY_MARKERS` 组成策略指纹；`verify_matrix()` 按标签和指纹验证是否真正落入客户端加载的模板。
 
@@ -349,7 +364,7 @@ v4.3 已将进程匹配改为精确识别 `/WorkBuddy[^/]*\.app/Contents/`，并
 
 ### 8. 更多历史细节去哪看？
 
-架构图、v3.5–v3.7 版本演进、R10–R13 四轨详解、移植与打包器说明、macOS 六坑源码对照与重签深度分析均收录在 [`docs/`](docs/) 目录；重写前的完整原文见 [`docs/README-archive.md`](docs/README-archive.md)。
+架构图、v3.5–v3.7 版本演进、R10–R13 四轨详解、移植与打包器说明、macOS 六坑源码对照与重签深度分析均收录在 [`docs/`](docs/) 目录；六类路由探针评测集见 [`docs/EVAL_PROBES.md`](docs/EVAL_PROBES.md)；各版本变更见 [`changelog.md`](changelog.md)；重写前的完整原文见 [`docs/README-archive.md`](docs/README-archive.md)。
 
 ---
 
@@ -388,5 +403,5 @@ v4.3 已将进程匹配改为精确识别 `/WorkBuddy[^/]*\.app/Contents/`，并
 
 ---
 
-*最后更新时间：2026-12-30*  
-*最新更新：融合 `README-macOS.md` 主要内容至主说明；macOS 六坑源码对照、重签机制分析与实测记录归档至 `docs/MACOS.md`。本项目由上游 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 二次开发而来*
+*最后更新时间：2026-12-31*  
+*最新更新（v4.5）：提示词矩阵去重瘦身 42KB→30KB、拒答抑制列表形态化；新增回归测试集、hook.log 拒答统计分析器、24 条探针评测集与发布打包脚本；`python_embed/` 移出版本库，CI 于 `v*` tag 触发发布并保证 zip 内含便携 Python。本项目由上游 https://github.com/uernamezzj/WorkBuddy-Prompt-Patcher 二次开发而来*
