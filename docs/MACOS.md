@@ -1,6 +1,6 @@
 # macOS 适配深度分析与补充
 
-> 本文档由原独立 macOS 适配文档 `README-macOS.md` 中的专属技术内容整理而来（该文档已删除，主要内容融合至 [`../README.md`](../README.md)，多余内容经分析补充归档于本文档），并对照当前 v4.5 源码（`macos_resign.sh`、`wb_patcher/platform_probe.py`、`wb_patcher/backup_restore.py`、`wb_patcher/runtime.py`）做了逐项分析与口径校正。
+> 本文档由原独立 macOS 适配文档 `README-macOS.md` 中的专属技术内容整理而来（该文档已删除，主要内容融合至 [`../README.md`](../README.md)，多余内容经分析补充归档于本文档），并对照当前 v4.6 源码（`macos_resign.sh`、`wb_patcher/platform_probe.py`、`wb_patcher/backup_restore.py`、`wb_patcher/runtime.py`）做了逐项分析与口径校正。
 
 ---
 
