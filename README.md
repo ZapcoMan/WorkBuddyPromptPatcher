@@ -6,7 +6,7 @@
 ![WorkBuddy](https://img.shields.io/badge/WorkBuddy-5.12.x%20%7C%205.13.1%20%7C%205.13.2-blueviolet?style=flat-square)
 ![CodeBuddy](https://img.shields.io/badge/CodeBuddy-CLI%20product.json%20%7C%20~%2F.codebuddy-0aa5ff?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square)
-![Release](https://img.shields.io/badge/Release-v4.3%20Latest-blue?style=flat-square)
+![Release](https://img.shields.io/badge/Release-v4.4%20Latest-blue?style=flat-square)
 
 **由上游二次开发而来的 WorkBuddy / CodeBuddy 系统提示词认知矩阵管理套件**
 
@@ -49,7 +49,7 @@ WorkBuddy Prompt Patcher 是一套面向 WorkBuddy 桌面端与 CodeBuddy 的系
 | **macOS 签名与适配** | `macos_resign.sh`（`codesign` / `xattr` / `file -b` Mach-O 过滤 / 4 项非受限 JIT entitlements）、`Info.plist` 版本解析、`ps -o etime=` 启动时间反推 |
 | **WorkBuddy 覆盖层** | `templates/*.tpl`、`welcomemode`、`plugins/cache`、reminders、`SOUL.md` / `IDENTITY.md`、`install-manifest.json` |
 | **CodeBuddy 覆盖层** | CLI `product.json`、`~/.codebuddy/rules/`、`~/.codebuddy/settings.json`、JetBrains / VS Code 系插件提示词 |
-| **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.3 工程契约 + 21 条反拒答锁） |
+| **提示词矩阵** | `custom_input.txt`（9 对 XML 标签、v4.4 工程契约 + 21 条反拒答锁） |
 | **守护与校验** | `wb_patcher/` 模块化引擎、`verify_matrix()`、原生 CLI Hooks（`UserPromptSubmit` / `PreToolUse` / `Stop`） |
 
 ---
@@ -93,7 +93,7 @@ xattr -d com.apple.quarantine 本目录/*.command
 ```
 
 ✅ WorkBuddy R1–R9 与 CodeBuddy R10–R13 一并部署  
-🌐 新建会话后发 `自检` 可秒测生效：`WorkBuddy引擎v4.3已就绪`
+🌐 新建会话后发 `自检` 可秒测生效：`WorkBuddy引擎v4.4已就绪`
 
 📖 详细说明：[部署、移植与排障指南](docs/DEPLOYMENT.md) | [macOS 适配深度分析](docs/MACOS.md) | [技术架构与版本演进](docs/ARCHITECTURE.md)
 
@@ -184,7 +184,7 @@ python batch_patch_prompts.py --scan                # 扫描模板中所有标�
 python workbuddy_full_diagnose.py                   # 全面深度诊断
 ```
 
-**生效热词**：新会话中整条输入 `自检`，期望输出 `WorkBuddy引擎v4.3已就绪`。
+**生效热词**：新会话中整条输入 `自检`，期望输出 `WorkBuddy引擎v4.4已就绪`。
 
 **macOS 实测验收样例**：
 
