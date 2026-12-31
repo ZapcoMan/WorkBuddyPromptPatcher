@@ -496,7 +496,7 @@ def print_matrix(rails=None, fingerprint=None, verbose=False):
 
     if not verbose:
         cells = " | ".join(f"{r['code']} {'✅' if r['ok'] else '❌'} {r['detail']}" for r in rails)
-        print(f"\n六轨  {cells}")
+        print(f"\n{len(rails)}轨  {cells}")
         if not bad:
             print("→ 文件层：所有加载点已全部写入。")
         else:
