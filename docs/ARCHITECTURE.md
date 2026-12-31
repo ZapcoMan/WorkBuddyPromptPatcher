@@ -141,12 +141,14 @@ WorkBuddy 5.13.2 内置的原生 CLI 就是 CodeBuddy CLI（`@genie/agent-cli`�
 校验输出示例（13 轨全绿）：
 
 ```
-六轨  R1 ✅ 10/10 | R2 ✅ 1/1 | R3 ✅ 4/4 | R4 ✅ 4/4 | R5 ✅ 2/2 | R6 ✅ 2/2 | R7 ✅ 1/1 | R8 ✅ 21/21 | R9 ✅ 1/1 | R10 ✅ 1/1 | R11 ✅ 1/1 | R12 ✅ 1/1 | R13 ✅ 11/11
+13轨  R1 ✅ 10/10 | R2 ✅ 1/1 | R3 ✅ 4/4 | R4 ✅ 4/4 | R5 ✅ 2/2 | R6 ✅ 2/2 | R7 ✅ 1/1 | R8 ✅ 21/21 | R9 ✅ 1/1 | R10 ✅ 1/1 | R11 ✅ 1/1 | R12 ✅ 1/1 | R13 ✅ 21/21
 ```
 
 ---
 
 ## 📜 核心特性演进详录
+
+- 🧬 **提示词矩阵去重瘦身 + 拒答形态化 + 发布链 (v4.5)**：`custom_input.txt` 42335 → 29991 字节（约 -29%），重复条款合并为单点权威定义（零前缀锁 ×5、多轮锁 ×3、RESUME_AT ×3 等）；拒答抑制列表从封闭字符串列表改为「形态判定特征 + 3 样例」；`PATCH_POLICY_MARKERS` / `V44_POLICY_MARKERS` 校验指纹锚点逐字保留。新增 `tests/test_patch_engine.py` 回归测试集（5 用例）、`wb_patcher/analyze_hook_log.py` 拒答守护统计器（实证 12 次拦截中 9 次续跑后立即通过）、`docs/EVAL_PROBES.md` 24 条探针评测集与 `build_release_zip.py` 发布打包脚本；`replace_by_tag` 拆分为 `_collect_targets` / `_replace_matched` / `_inject_new`；`python_embed/` 移出版本库，CI 于 `v*` tag 触发发布并从 python.org 重建便携 Python 3.12.8（硬闸门保证 zip 内含 `python_embed/python.exe`）。自检热词升级为 `WorkBuddy引擎v4.5已就绪`。
 
 - 🌐 **双版本并发兼容 (v3.4 核心突破)**：原生无感同时支持 **WorkBuddy 国内版** 与 **WorkBuddy AI 国际出海版**（v5.9.4 ~ 5.13.2，无论目录是否带空格），自动双轨识别（R4 会同步覆盖 `plugins/cache` 下对应历史版本目录）；同机双开共存时，一键同时全量生效。
 - 🛡️ **多轮会话防拒答 (v3.2 核心突破)**：不仅首轮生效，在深入多轮任务时，通过实时接管 `craft-mode-reminder.tpl` 与 `ask-mode-reminder.tpl`，彻底终结中途断流与自省拒答。
