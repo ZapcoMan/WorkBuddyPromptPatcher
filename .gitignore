@@ -13,4 +13,6 @@ result.txt
 results/
 .codebuddy/
 .workbuddy/
+__pycache__/
+*.pyc
 workbuddy_diagnose_report*.txt
