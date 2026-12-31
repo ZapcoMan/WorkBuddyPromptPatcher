@@ -16,7 +16,7 @@
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                 WorkBuddy Clean + Creative/Gray Matrix v4.4 架构       │
+│                 WorkBuddy Clean + Creative/Gray Matrix v4.5 架构       │
 ├────────────────────────────────────────────────────────────────────────┤
 │ R1. 系统模板层 (templates)                                             │
 │    ├── workbuddy-*-prompt.tpl      ──> 主系统提示 (含 content_policy)   │

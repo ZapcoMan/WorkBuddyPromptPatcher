@@ -6,7 +6,7 @@
 Release zip 的结构一致（README.md:164 口径：精简核心文件 + 内置 Python 3.12.8）。
 
 运行：
-    python_embed\\python.exe build_release_zip.py          # 产出 WorkBuddy-Prompt-Patcher-v4.4.zip
+    python_embed\\python.exe build_release_zip.py          # 产出 WorkBuddy-Prompt-Patcher-v4.5.zip
     python_embed\\python.exe build_release_zip.py --outdir D:/tmp
 
 打包后自检：zip 内必须存在 python_embed/python.exe，否则以非零码退出。
