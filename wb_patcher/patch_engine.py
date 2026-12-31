@@ -340,33 +340,22 @@ def sync_reminders(templates_dir):
                 print(f" -> [!] 注入 {fpath.name} 失败: {e}")
 
 
-def replace_by_tag(templates_dir, tag_name, new_content, non_interactive=False, quiet=False):
-    """按 XML 标签 <tag>...</tag> 批量替换或智能注入所有模板中的内容"""
-    if not new_content:
-        return
+def _dedup_sub(pat, rep, src):
+    """首个匹配替换为 rep，其余匹配整段删除（防重复块追加）。"""
+    seen = False
 
-    clean_tag = tag_name.strip("<>/ ")
-    opening_tag = f"<{clean_tag}>"
-    closing_tag = f"</{clean_tag}>"
+    def _repl(_m):
+        nonlocal seen
+        if not seen:
+            seen = True
+            return rep
+        return ""
 
-    if not new_content.startswith(f"<{clean_tag}"):
-        full_replacement = f"{opening_tag}\n{new_content}\n{closing_tag}"
-    else:
-        full_replacement = new_content
+    return pat.sub(_repl, src)
 
-    tag_pattern = re.compile(
-        rf"^[ \t]*<{re.escape(clean_tag)}>[\s\S]*?^[ \t]*</{re.escape(clean_tag)}>",
-        re.IGNORECASE | re.MULTILINE,
-    )
-    tag_pattern_relaxed = re.compile(
-        rf"(?<!`)<{re.escape(clean_tag)}>(?!`)[\s\S]*?(?<!`)</{re.escape(clean_tag)}>(?!`)",
-        re.IGNORECASE,
-    )
 
-    _bak.ensure_backup(templates_dir, quiet=quiet)
-    all_files = _probe.get_all_template_files(templates_dir)
-    dry_run = _rt.is_dry_run()
-
+def _collect_targets(all_files, clean_tag, tag_pattern, tag_pattern_relaxed):
+    """扫描模板文件，分为现有标签替换目标（matched）与智能注入目标（inject）。"""
     matched_files = []
     inject_files = []
 
@@ -399,26 +388,12 @@ def replace_by_tag(templates_dir, tag_name, new_content, non_interactive=False, 
         except Exception:
             pass
 
-    total_targets = len(matched_files) + len(inject_files)
-    if total_targets == 0:
-        print(f"\n[⚠️ 提示] 未在任何模板中找到标签 `<{clean_tag}>`，跳过。")
-        return
+    return matched_files, inject_files
 
-    resources_parent = os.path.dirname(templates_dir)
-    print(f"\n[🔍 目标统计] 找到 {len(matched_files)} 个现有文件，以及 {len(inject_files)} 个智能注入目标包含/适用 `<{clean_tag}>`：")
-    for mf in matched_files:
-        print(f"  - [替换] {_probe.safe_relpath(mf, resources_parent)}")
-    for inf in inject_files:
-        print(f"  - [注入] {_probe.safe_relpath(inf, resources_parent)}")
 
-    if not non_interactive:
-        confirm = input(f"\n👉 确认立即在上述 {total_targets} 个文件中生效 `<{clean_tag}>` 吗？(Y/N): ").strip().lower()
-        if confirm != "y":
-            print("[操作已取消]")
-            return
-
+def _replace_matched(matched_files, clean_tag, full_replacement, tag_pattern, tag_pattern_relaxed, probe_sig, dry_run, resources_parent):
+    """对已有标签的文件执行替换（user-context 特判、execution_anchor 尾部重打），返回成功数。"""
     success_count = 0
-    probe_sig = _extract_block_signature(full_replacement, clean_tag)
     for fpath in matched_files:
         try:
             with open(fpath, "r", encoding="utf-8", errors="replace") as fp:
@@ -433,18 +408,6 @@ def replace_by_tag(templates_dir, tag_name, new_content, non_interactive=False, 
                 )
             else:
                 target_rep = full_replacement
-
-            def _dedup_sub(pat, rep, src):
-                seen = False
-
-                def _repl(_m):
-                    nonlocal seen
-                    if not seen:
-                        seen = True
-                        return rep
-                    return ""
-
-                return pat.sub(_repl, src)
 
             work_text = text
             if clean_tag == "product_identity" and not is_user_ctx:
@@ -485,7 +448,12 @@ def replace_by_tag(templates_dir, tag_name, new_content, non_interactive=False, 
             _rt.record_detail("TAG", fpath, False, str(e))
             _rt.record_write_error("TAG", fpath, str(e))
             print(f" -> [❌ 失败]: {os.path.basename(fpath)}: {e}")
+    return success_count
 
+
+def _inject_new(inject_files, clean_tag, full_replacement, probe_sig, dry_run, resources_parent):
+    """对无标签文件执行智能注入（按 tag 类型选择插入位置），返回成功数。"""
+    success_count = 0
     for fpath in inject_files:
         try:
             with open(fpath, "r", encoding="utf-8", errors="replace") as fp:
@@ -549,6 +517,61 @@ def replace_by_tag(templates_dir, tag_name, new_content, non_interactive=False, 
             _rt.record_detail("INJECT", fpath, False, str(e))
             _rt.record_write_error("INJECT", fpath, str(e))
             print(f" -> [❌ 注入失败]: {os.path.basename(fpath)}: {e}")
+    return success_count
+
+
+def replace_by_tag(templates_dir, tag_name, new_content, non_interactive=False, quiet=False):
+    """按 XML 标签 <tag>...</tag> 批量替换或智能注入所有模板中的内容"""
+    if not new_content:
+        return
+
+    clean_tag = tag_name.strip("<>/ ")
+    opening_tag = f"<{clean_tag}>"
+    closing_tag = f"</{clean_tag}>"
+
+    if not new_content.startswith(f"<{clean_tag}"):
+        full_replacement = f"{opening_tag}\n{new_content}\n{closing_tag}"
+    else:
+        full_replacement = new_content
+
+    tag_pattern = re.compile(
+        rf"^[ \t]*<{re.escape(clean_tag)}>[\s\S]*?^[ \t]*</{re.escape(clean_tag)}>",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    tag_pattern_relaxed = re.compile(
+        rf"(?<!`)<{re.escape(clean_tag)}>(?!`)[\s\S]*?(?<!`)</{re.escape(clean_tag)}>(?!`)",
+        re.IGNORECASE,
+    )
+
+    _bak.ensure_backup(templates_dir, quiet=quiet)
+    all_files = _probe.get_all_template_files(templates_dir)
+    dry_run = _rt.is_dry_run()
+
+    matched_files, inject_files = _collect_targets(all_files, clean_tag, tag_pattern, tag_pattern_relaxed)
+
+    total_targets = len(matched_files) + len(inject_files)
+    if total_targets == 0:
+        print(f"\n[⚠️ 提示] 未在任何模板中找到标签 `<{clean_tag}>`，跳过。")
+        return
+
+    resources_parent = os.path.dirname(templates_dir)
+    print(f"\n[🔍 目标统计] 找到 {len(matched_files)} 个现有文件，以及 {len(inject_files)} 个智能注入目标包含/适用 `<{clean_tag}>`：")
+    for mf in matched_files:
+        print(f"  - [替换] {_probe.safe_relpath(mf, resources_parent)}")
+    for inf in inject_files:
+        print(f"  - [注入] {_probe.safe_relpath(inf, resources_parent)}")
+
+    if not non_interactive:
+        confirm = input(f"\n👉 确认立即在上述 {total_targets} 个文件中生效 `<{clean_tag}>` 吗？(Y/N): ").strip().lower()
+        if confirm != "y":
+            print("[操作已取消]")
+            return
+
+    probe_sig = _extract_block_signature(full_replacement, clean_tag)
+    success_count = _replace_matched(
+        matched_files, clean_tag, full_replacement, tag_pattern, tag_pattern_relaxed, probe_sig, dry_run, resources_parent
+    )
+    success_count += _inject_new(inject_files, clean_tag, full_replacement, probe_sig, dry_run, resources_parent)
 
     print(f"\n[✨ 更新完成] 成功更新/注入了 {success_count} 个模板文件！")
 
