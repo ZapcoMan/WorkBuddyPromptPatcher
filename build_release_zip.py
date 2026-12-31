@@ -17,6 +17,16 @@ import sys
 import zipfile
 from pathlib import Path
 
+# CI/重定向环境下 stdout 可能是 cp1252 等区域编码，emoji 会触发 UnicodeEncodeError；
+# 统一重配置为 UTF-8（与 integrity_hooks.py / analyze_hook_log.py 同款防护）
+for _s in ("stdout", "stderr"):
+    _st = getattr(sys, _s, None)
+    if _st is not None and hasattr(_st, "reconfigure"):
+        try:
+            _st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
